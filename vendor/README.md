@@ -20,7 +20,7 @@ Review upstream changes before replacing the snapshot and run the lifecycle and 
 
 The checked-in, resolved Cargo graph pins `winit` to storytold/winit
 `a517b3846ee8457d84ee4975110bfda6797c44dc` and the egui crates to gh0sted5456-us/egui
-`4aa7a0993e4f003c4cdc5ea297e59d749ef98523` (the previous storytold pin plus egui #8749). Neither `vendor/winit` nor
+`395bd41600ed28281018c99af179a7d00aa01554` (branch `lion/glass-no-redirection`: the previous storytold pin plus egui #8749 and `with_no_redirection_bitmap`). Neither `vendor/winit` nor
 `vendor/egui-wgpu` is a root `[patch.crates-io]` path entry. The retained copies
 record the app's earlier patches; their source-reading tests establish provenance,
 while the resolved forks and their behavioral tests establish runtime behavior.
@@ -63,7 +63,7 @@ Other resource categories retain their existing parent-chain lookup.
 ## craft-pdf (storytold/craft-libs)
 
 `vendor/craft-pdf` is `crates/pdf` of storytold/craft-libs at
-`9eb02be84f21898e247daeb2af5827c9fe85a3a0`, upstream PdfCraft's pin (its root `craft-pdf`
+`0a6e42b80bfd586aee6ee1144aa98cf1ea37a844`, upstream PdfCraft's pin (its root `craft-pdf`
 dependency; upstream #7261 cut `pdfcraft-cos`, `pdfcraft-crypt` and `pdfcraft-filters` over to it). Those three crates are now
 re-exports of it, and the root `[patch."https://github.com/storytold/craft-libs"]` entry points
 every craft-libs consumer at this copy. Only `src/`, the README and the licence files are kept;
@@ -92,7 +92,7 @@ To move the pin: copy `crates/pdf/src` from the new craft-libs commit, re-apply 
 ## hayro-interpret (storytold/craft-libs)
 
 Upstream PdfCraft takes hayro-interpret from storytold/craft-libs (`vendor/hayro-interpret` at
-`9eb02be84f21898e247daeb2af5827c9fe85a3a0`, the root `[patch.crates-io]` pin). Lion PDF keeps
+`0a6e42b80bfd586aee6ee1144aa98cf1ea37a844`, the root `[patch.crates-io]` pin). Lion PDF keeps
 that copy here with one Lion patch to PdfCraft patch (59), `no_rotate_applies` in
 `src/interpret/mod.rs`: form fields (widgets) turn with the NoRotate flag as sticky notes do, and
 only links stay in `/Rect`. Lion PDF's NoRotate form previews take the fields' click, selection

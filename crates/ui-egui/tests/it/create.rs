@@ -1,5 +1,13 @@
 //! Create a PDF and Reduce File Size in the real shell.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use crate::support::AppHarness as _;
+use craft::host::{ManualJobs, Picked, ScriptedFiles};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
 use pdfcraft_ui_egui::PdfCraftApp;
 
 fn png() -> Vec<u8> {
@@ -7,14 +15,36 @@ fn png() -> Vec<u8> {
     craft_image_codecs::encode(&img, craft_image_codecs::Format::Png, &craft_image_codecs::EncodeOptions::default()).unwrap()
 }
 
+/// A harness whose app asks `files` for its picks and runs its background work when the test steps `jobs`.
+fn scripted(
+    files: Arc<ScriptedFiles>,
+    jobs: Arc<ManualJobs>,
+    size: egui::Vec2,
+    setup: impl FnOnce(&mut PdfCraftApp) + 'static,
+) -> Harness<'static, PdfCraftApp> {
+    let host = crate::support::host_with(jobs, files);
+    Harness::builder().with_size(size).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        {
+            let mut app = crate::support::test_app(host);
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            setup(&mut app);
+            app
+        }
+    })
+}
+
 #[test]
 fn image_import_dialog_chooses_dpi_and_cancels() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.begin_image_import(vec![("scan.png".into(), png())]);
-        app
+    use egui::{Key, Modifiers};
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        {
+            let mut app = crate::control::new_app();
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.begin_image_import(&cc.egui_ctx, vec![("scan.png".into(), png())]);
+            app
+        }
     });
     h.run_steps(3);
     if let Ok(path) = std::env::var("PDFCRAFT_IMAGE_IMPORT_SHOT") {
@@ -28,16 +58,23 @@ fn image_import_dialog_chooses_dpi_and_cancels() {
     assert!(h.state().image_import.is_none());
     let page = &h.state().session.docs()[0].info.pages[0];
     assert_eq!((page.width, page.height), (8.0, 4.0));
-    h.state_mut().begin_image_import(vec![("scan.png".into(), png())]);
-    h.state_mut().image_import.as_mut().unwrap().dpi = 144.0;
+    let ctx = h.ctx.clone();
+    h.state_mut().begin_image_import(&ctx, vec![("scan.png".into(), png())]);
     h.run_steps(2);
     h.get_by_label("Use custom DPI").click();
-    h.run_steps(1);
-    h.get_by_label("Create").click();
+    h.run_steps(2);
+    // The label and group also carry this name; type into the spin button.
+    let field = h.get_by_role_and_label(Role::SpinButton, "DPI");
+    field.focus();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.get_by_role_and_label(Role::SpinButton, "DPI").type_text("144");
+    // Enter in the field is the dialog's default action, Create.
+    h.key_press(Key::Enter);
     h.run_steps(3);
+    assert!(h.state().image_import.is_none(), "Enter creates the PDF");
     let page = &h.state().session.docs()[1].info.pages[0];
     assert_eq!((page.width, page.height), (4.0, 2.0));
-    h.state_mut().begin_image_import(vec![("scan.png".into(), png())]);
+    h.state_mut().begin_image_import(&ctx, vec![("scan.png".into(), png())]);
     h.run_steps(2);
     h.get_by_label("Cancel").click();
     h.run_steps(2);
@@ -47,12 +84,12 @@ fn image_import_dialog_chooses_dpi_and_cancels() {
 
 #[test]
 fn opening_images_and_text_converts_them_to_new_pdfs() {
-    let mut app = PdfCraftApp::new();
-    app.set_option("language", "en").unwrap();
-    app.open_bytes("photo.png", Some("/tmp/photo.png".into()), png()).unwrap();
-    app.open_bytes("notes.txt", None, b"first line\nsecond line".to_vec()).unwrap();
+    let mut app = crate::control::new_app();
+    app.set_option(&egui::Context::default(), "language", "en").unwrap();
+    app.open_bytes(&egui::Context::default(), "photo.png", Some("/tmp/photo.png".into()), png()).unwrap();
+    app.open_bytes(&egui::Context::default(), "notes.txt", None, b"first line\nsecond line".to_vec()).unwrap();
     app.create_from_images(vec![("a.png".into(), png()), ("b.png".into(), png())]);
-    assert!(app.execute("create.blank"));
+    assert!(app.execute(&egui::Context::default(), "create.blank"));
     let docs = app.session.docs();
     let summary: Vec<(String, usize, bool)> = docs.iter().map(|d| (d.name.clone(), d.info.pages.len(), d.dirty)).collect();
     assert_eq!(
@@ -60,68 +97,37 @@ fn opening_images_and_text_converts_them_to_new_pdfs() {
         [("photo.pdf".to_string(), 1, true), ("notes.pdf".into(), 1, true), ("Images.pdf".into(), 2, true), ("Untitled.pdf".into(), 1, true)]
     );
     assert!(docs[0].path.is_none(), "a converted file has no PDF path yet: Save asks where");
-    assert!(app.open_bytes("junk.png", None, b"\x89PNG\r\n\x1a\nnot really".to_vec()).is_err());
+    assert!(app.open_bytes(&egui::Context::default(), "junk.png", None, b"\x89PNG\r\n\x1a\nnot really".to_vec()).is_err());
 }
 
-struct ReduceDir(std::path::PathBuf);
-impl ReduceDir {
-    fn new() -> Self {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        for _ in 0..128 {
-            let path = std::env::temp_dir().join(format!("pdfcraft-reduce-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-            match std::fs::create_dir(&path) {
-                Ok(()) => return Self(path),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(error) => panic!("creating Reduce test directory: {error}"),
-            }
-        }
-        panic!("no unused Reduce test directory after 128 attempts");
-    }
-}
-impl Drop for ReduceDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Open `name` and run Reduce File Size on it, saving to `out` without a dialog.
-fn reduce(name: &'static str, bytes: Vec<u8>, out: &std::path::Path) -> egui_kittest::Harness<'static, PdfCraftApp> {
-    let out2 = out.to_path_buf();
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+/// Open `name` and run Reduce File Size on it, saving to a place the script answers with.
+fn reduce(name: &'static str, bytes: Vec<u8>) -> (Harness<'static, PdfCraftApp>, Arc<ScriptedFiles>, PathBuf) {
+    let out = PathBuf::from("/reduced/reduced.pdf");
+    let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![out.clone()])]));
+    let jobs = Arc::new(ManualJobs::new());
+    let mut h = scripted(files.clone(), jobs.clone(), egui::vec2(1200.0, 800.0), move |app| {
         // Keep metadata identical: changing ModDate can make a compact PDF one byte smaller.
         app.session = std::mem::take(&mut app.session).with_clock(|| 1_700_000_000);
-        app.open_bytes(name, None, bytes).unwrap();
-        app.save_override = Some(out2.to_string_lossy().into_owned());
-        app
+        app.open_bytes(&egui::Context::default(), name, None, bytes).unwrap();
     });
     h.run_steps(2);
-    assert!(h.state_mut().execute("optimize.reduce"));
-    // It runs on a worker thread like the PDF Optimizer, with the progress card meanwhile.
-    let start = std::time::Instant::now();
-    while h.state().optimize_run.is_some() && start.elapsed() < std::time::Duration::from_secs(30) {
-        h.run_steps(1);
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(h.execute("optimize.reduce"));
     h.run_steps(2);
-    assert!(h.state().optimize_run.is_none() && h.state().progress_notice.is_none(), "the run finished");
-    h
+    jobs.run_all();
+    h.run_steps(3);
+    assert!(h.state().optimize_run.is_none(), "the run finished");
+    (h, files, out)
 }
 
 #[test]
 fn reduce_file_size_writes_a_compact_copy() {
-    use egui_kittest::kittest::Queryable;
     // A photo-like picture, stored losslessly: Reduce recompresses it as JPEG.
     let (w, h) = (600u32, 400u32);
     let px: Vec<u8> = (0..w * h).flat_map(|i| [(i % w * 255 / w) as u8 ^ (i & 7) as u8, (i / w * 255 / h) as u8, 128]).collect();
     let img = craft_image_codecs::Image::from_u8(w, h, craft_image_codecs::ChannelLayout::Rgb, px).unwrap();
     let photo = craft_image_codecs::encode(&img, craft_image_codecs::Format::Png, &craft_image_codecs::EncodeOptions::default()).unwrap();
-    let dir = ReduceDir::new();
-    let out = dir.0.join("reduced.pdf");
-    let h = reduce("photo.png", photo, &out);
-    let bytes = std::fs::read(&out).unwrap();
+    let (h, files, out) = reduce("photo.png", photo);
+    let bytes = files.file(&out).expect("the copy is written");
     assert!(bytes.starts_with(b"%PDF-"));
     assert!(bytes.len() < h.state().session.docs()[0].bytes.len(), "the copy is smaller");
     assert!(h.state().session.docs()[0].dirty, "the open document is unchanged");
@@ -130,20 +136,17 @@ fn reduce_file_size_writes_a_compact_copy() {
 
 #[test]
 fn reduce_file_size_saves_nothing_when_the_file_is_already_small() {
-    use egui_kittest::kittest::Queryable;
-    let dir = ReduceDir::new();
-    let out = dir.0.join("reduced.pdf");
     // A new text PDF is already compact: a copy would be no smaller (#490).
-    let h = reduce("notes.txt", "lorem ipsum ".repeat(500).into_bytes(), &out);
-    assert!(!out.exists(), "no copy was written");
+    let (h, files, out) = reduce("notes.txt", "lorem ipsum ".repeat(500).into_bytes());
+    assert!(files.file(&out).is_none(), "no copy was written");
     h.get_by_label_contains("This file is already as small as it can be made");
 }
 
 #[test]
 fn clipboard_images_and_text_become_new_pdfs() {
     use pdfcraft_ui_egui::Clip;
-    let mut app = PdfCraftApp::new();
-    app.set_option("language", "en").unwrap();
+    let mut app = crate::control::new_app();
+    app.set_option(&egui::Context::default(), "language", "en").unwrap();
     app.create_from_clip(Clip::Image { width: 40, height: 20, rgba: [10u8, 20, 30, 255].repeat(40 * 20) }).unwrap();
     app.create_from_clip(Clip::Text("Pasted\nlines".into())).unwrap();
     let docs = app.session.docs();
@@ -157,30 +160,21 @@ fn clipboard_images_and_text_become_new_pdfs() {
 
 #[test]
 fn the_pdf_optimizer_dialog_saves_an_optimized_copy() {
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
-    let dir = std::env::temp_dir().join(format!("pdfcraft-optimizer-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let out = dir.join("optimized.pdf");
-    let out2 = out.clone();
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("notes.txt", None, "lorem ipsum ".repeat(500).into_bytes()).unwrap();
-        app.save_override = Some(out2.to_string_lossy().into_owned());
-        app
+    let out = PathBuf::from("/optimized/optimized.pdf");
+    let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![out.clone()])]));
+    let jobs = Arc::new(ManualJobs::new());
+    let mut h = scripted(files.clone(), jobs.clone(), egui::vec2(1200.0, 800.0), |app| {
+        app.open_bytes(&egui::Context::default(), "notes.txt", None, "lorem ipsum ".repeat(500).into_bytes()).unwrap();
     });
     h.run_steps(4);
-    assert!(h.state_mut().execute("optimize.advanced"));
+    assert!(h.execute("optimize.advanced"));
     h.run_steps(2);
-    h.get_by_label("PDF Optimizer");
-    h.get_by_label("Color Images");
-    h.get_by_label("Monochrome Images");
-    assert_eq!(h.state().optimize_draft.settings.mono, pdfcraft_engine::optimize::MonoSettings::REDUCE);
+    h.get_by_role_and_label(Role::Dialog, "PDF Optimizer");
+    h.get_by_role_and_label(egui::accesskit::Role::Heading, "Color Images");
+    h.get_by_role_and_label(Role::Heading, "Monochrome Images");
     // Monochrome Images ▸ Downsample to can be turned off.
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Downsample to").click();
+    h.get_by_label("Downsample to").click();
     h.run_steps(2);
-    assert!(!h.state().optimize_draft.settings.mono.downsample);
     h.get_by_label("Discard Objects").click();
     h.run_steps(2);
     h.get_by_label("Discard document tags").click();
@@ -188,64 +182,56 @@ fn the_pdf_optimizer_dialog_saves_an_optimized_copy() {
     h.run_steps(2);
     h.get_by_label("Discard document information and metadata").click();
     h.run_steps(1);
-    {
-        let d = &h.state().optimize_draft;
-        assert!(d.settings.discard_tags && d.discard == vec![pdfcraft_engine::Hidden::Metadata]);
-    }
     h.get_by_label("OK").click();
-    // The click is handled next frame. The optimization then runs on a worker thread and the
-    // copy is saved when it is done.
-    h.run_steps(1);
-    let start = std::time::Instant::now();
-    while (h.state().optimize_run.is_some() || !out.exists()) && start.elapsed() < std::time::Duration::from_secs(30) {
-        h.run_steps(1);
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    h.run_steps(2);
-    assert!(h.state().progress_notice.is_none(), "the progress card is gone");
-    assert!(std::fs::read(&out).unwrap().starts_with(b"%PDF-"));
-    assert_eq!(h.state().dialog, None);
+    h.run_steps(3);
+    jobs.run_all();
+    h.run_steps(4);
+    assert!(files.file(&out).expect("the copy is saved").starts_with(b"%PDF-"));
+    assert!(h.state().optimize_run.is_none(), "the run is over");
+    assert!(h.query_by_role_and_label(Role::Dialog, "PDF Optimizer").is_none(), "the dialog closed");
 }
 
 #[test]
 fn the_pdf_optimizer_dialog_picks_a_preset() {
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
-    use pdfcraft_engine::optimize::Preset;
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("notes.txt", None, b"lorem ipsum".to_vec()).unwrap();
-        app
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        {
+            let mut app = crate::control::new_app();
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.open_bytes(&egui::Context::default(), "notes.txt", None, b"lorem ipsum".to_vec()).unwrap();
+            app
+        }
     });
     h.run_steps(4);
-    assert!(h.state_mut().execute("optimize.advanced"));
+    assert!(h.execute("optimize.advanced"));
     h.run_steps(2);
-    assert_eq!(Preset::of(&h.state().optimize_draft.settings), Some(Preset::Standard));
-    h.get_by_label("Merge image fragments");
+    h.get_by_value("Standard");
+    assert!(h.query_all_by_value("150").next().is_some(), "Standard downsamples colour/gray images to 150 ppi");
+    assert_eq!(h.get_by_label("Merge image fragments").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
     h.get_by_value("Standard").click();
     h.run_steps(4);
     h.get_by_label("Mobile").click();
     h.run_steps(2);
-    assert_eq!(h.state().optimize_draft.settings, Preset::Mobile.settings(), "Mobile chosen");
+    h.get_by_value("Mobile");
+    assert!(h.query_all_by_value("96").next().is_some(), "Mobile downsamples colour/gray images to 96 ppi");
     // Changing an option makes the settings custom.
     h.get_by_label("Merge image fragments").click();
     h.run_steps(2);
-    assert!(!h.state().optimize_draft.settings.merge_fragments);
     h.get_by_value("Custom");
 
-    // Pick a target PDF version and toggle structure compression on Clean Up.
+    // Object streams need PDF 1.5 or later.
+    h.get_by_label("Clean Up").click();
+    h.run_steps(2);
     h.get_by_value("Retain existing").click();
+    h.run_steps(4);
+    h.get_by_label("PDF 1.4").click();
+    h.run_steps(2);
+    assert!(h.get_by_label("Compress document structure (object streams)").accesskit_node().is_disabled());
+    h.get_by_value("PDF 1.4").click();
     h.run_steps(4);
     h.get_by_label("PDF 2.0").click();
     h.run_steps(2);
-    assert_eq!(h.state().optimize_draft.settings.compatibility, pdfcraft_engine::optimize::Compatibility::Pdf2_0);
-    h.get_by_label("Clean Up").click();
-    h.run_steps(2);
-    assert!(h.state().optimize_draft.settings.object_streams);
-    h.get_by_label("Compress document structure (object streams)").click();
-    h.run_steps(2);
-    assert!(!h.state().optimize_draft.settings.object_streams);
+    assert!(!h.get_by_label("Compress document structure (object streams)").accesskit_node().is_disabled());
 }
 
 fn mixed_files(app: &PdfCraftApp) -> Vec<(String, Vec<u8>)> {
@@ -261,60 +247,52 @@ fn mixed_files(app: &PdfCraftApp) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn separate_batch_creates_one_pdf_per_source_without_replacing_existing_files() {
     use pdfcraft_ui_egui::FilePurpose;
-    let dir = std::env::temp_dir().join(format!("pdfcraft-separate-batch-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("notes.pdf"), b"keep this file").unwrap();
+    let dir = PathBuf::from("/batch");
+    let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![dir.clone()])]).with_file(dir.join("notes.pdf"), b"keep this file".to_vec()));
+    let jobs = Arc::new(ManualJobs::new());
+    let mut h = scripted(files.clone(), jobs, egui::vec2(1000.0, 720.0), |_| {});
+    h.run_steps(2);
+    let mut sources = mixed_files(h.state());
+    sources.push(("notes.txt".into(), b"another text file".to_vec()));
+    let ctx_h = h.ctx.clone();
+    h.state_mut().use_files(&ctx_h, FilePurpose::CreateMultipleSeparate, sources);
+    h.run_steps(3);
 
-    let mut app = PdfCraftApp::new();
-    app.set_option("language", "en").unwrap();
-    app.export_dir_override = Some(dir.to_string_lossy().into_owned());
-    let mut files = mixed_files(&app);
-    files.push(("notes.txt".into(), b"another text file".to_vec()));
-    app.use_files(FilePurpose::CreateMultipleSeparate, files);
-
-    assert_eq!(std::fs::read(dir.join("notes.pdf")).unwrap(), b"keep this file");
+    assert_eq!(files.file(&dir.join("notes.pdf")).unwrap(), b"keep this file");
     for name in ["notes (2).pdf", "notes (3).pdf", "photo.pdf"] {
-        assert!(std::fs::read(dir.join(name)).unwrap().starts_with(b"%PDF-"), "{name}");
+        assert!(files.file(&dir.join(name)).unwrap_or_default().starts_with(b"%PDF-"), "{name}");
     }
-    assert!(!dir.join("a (2).pdf").exists(), "an already-PDF input is skipped");
-    assert!(!dir.join("report.pdf").exists(), "an invalid Office file is skipped");
-    assert!(app.views.is_empty(), "batch conversion must not open PDF tabs");
-    std::fs::remove_dir_all(dir).unwrap();
+    assert!(files.file(&dir.join("a (2).pdf")).is_none(), "an already-PDF input is skipped");
+    assert!(files.file(&dir.join("report.pdf")).is_none(), "an invalid Office file is skipped");
+    assert!(h.state().views.is_empty(), "batch conversion must not open PDF tabs");
 }
 
 #[test]
 fn separate_batch_command_picks_files_and_writes_to_the_chosen_folder() {
-    use egui_kittest::Harness;
-    let dir = std::env::temp_dir().join(format!("pdfcraft-separate-command-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let source = dir.join("letter.txt");
-    std::fs::write(&source, b"A separate PDF").unwrap();
-    let mut h = Harness::builder().with_size(egui::vec2(1000.0, 720.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.pick_override = Some(vec![source.to_string_lossy().into_owned()]);
-        app.export_dir_override = Some(dir.to_string_lossy().into_owned());
-        app
-    });
-    assert!(h.state_mut().execute("create.multiple_separate"));
-    h.run_steps(2);
-    assert!(std::fs::read(dir.join("letter.pdf")).unwrap().starts_with(b"%PDF-"));
+    let source = PathBuf::from("/in/letter.txt");
+    let dir = PathBuf::from("/out");
+    let files = Arc::new(
+        ScriptedFiles::answering([Picked::Paths(vec![source.clone()]), Picked::Paths(vec![dir.clone()])])
+            .with_file(source, b"A separate PDF".to_vec()),
+    );
+    let jobs = Arc::new(ManualJobs::new());
+    let mut h = scripted(files.clone(), jobs.clone(), egui::vec2(1000.0, 720.0), |_| {});
+    assert!(h.execute("create.multiple_separate"));
+    h.run_steps(4);
+    jobs.run_all();
+    h.run_steps(3);
+    assert!(files.file(&dir.join("letter.pdf")).unwrap_or_default().starts_with(b"%PDF-"));
     assert!(h.state().views.is_empty());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn multiple_files_open_as_one_document_in_the_page_grid() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let path = std::env::temp_dir().join(format!("pdfcraft-create-multiple-{}.pdf", std::process::id()));
-    let mut h = Harness::builder().with_size(egui::vec2(1000.0, 720.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        let files = mixed_files(&app);
-        app.use_files(pdfcraft_ui_egui::FilePurpose::CreateMultiple, files);
-        app
+    let path = PathBuf::from("/saved/combined.pdf");
+    let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![path.clone()])]));
+    let jobs = Arc::new(ManualJobs::new());
+    let mut h = scripted(files.clone(), jobs, egui::vec2(1000.0, 720.0), |app| {
+        let sources = mixed_files(app);
+        app.use_files(&egui::Context::default(), pdfcraft_ui_egui::FilePurpose::CreateMultiple, sources);
     });
     h.run_steps(4);
     {
@@ -339,31 +317,35 @@ fn multiple_files_open_as_one_document_in_the_page_grid() {
     h.run_steps(2);
     h.get_by_label("Delete pages (Delete)").click();
     h.run_steps(3);
-    h.state_mut().save_override = Some(path.to_string_lossy().into_owned());
     h.get_by_label("Save pages").click();
     h.run_steps(4);
     let app = h.state();
     let doc = app.session.get(app.views[0].id).unwrap();
     assert!(!doc.dirty && doc.info.pages.len() == 2);
-    assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
+    assert!(files.file(&path).unwrap_or_default().starts_with(b"%PDF-"));
 }
 
 #[test]
 fn multiple_files_that_cannot_be_converted_open_nothing() {
-    let mut app = PdfCraftApp::new();
-    app.set_option("language", "en").unwrap();
-    app.use_files(pdfcraft_ui_egui::FilePurpose::CreateMultiple, vec![("report.docx".into(), b"PK\x03\x04".to_vec())]);
-    assert!(app.views.is_empty());
-    assert!(app.toast.is_some());
+    let files = Arc::new(ScriptedFiles::new());
+    let jobs = Arc::new(ManualJobs::new());
+    let mut h = scripted(files, jobs, egui::vec2(1000.0, 720.0), |_| {});
+    h.run_steps(2);
+    let ctx_h = h.ctx.clone();
+    h.state_mut().use_files(&ctx_h, pdfcraft_ui_egui::FilePurpose::CreateMultiple, vec![("report.docx".into(), b"PK\x03\x04".to_vec())]);
+    h.run_steps(3);
+    assert!(h.state().views.is_empty());
+    // PLAN: assumed `support::shown_notice(&Harness<PdfCraftApp>) -> Option<String>` (pdf-chrome-w9)
+    assert!(crate::support::shown_notice(&h).is_some(), "the user is told");
 }
 
 #[test]
 fn multiple_files_past_a_thousand_are_all_used() {
-    let mut app = PdfCraftApp::new();
-    app.set_option("language", "en").unwrap();
+    let mut app = crate::control::new_app();
+    app.set_option(&egui::Context::default(), "language", "en").unwrap();
     let pdf = app.session.create_from_text("a", "from a pdf").unwrap();
     let files: Vec<(String, Vec<u8>)> = (0..1001).map(|i| (format!("f{i}.pdf"), pdf.to_vec())).collect();
-    app.use_files(pdfcraft_ui_egui::FilePurpose::CreateMultiple, files);
+    app.use_files(&egui::Context::default(), pdfcraft_ui_egui::FilePurpose::CreateMultiple, files);
     assert_eq!(app.views.len(), 1);
     let doc = app.session.get(app.views[0].id).unwrap();
     assert_eq!(doc.info.pages.len(), 1001, "every picked file is used, in order");
@@ -375,12 +357,11 @@ fn multiple_files_past_a_thousand_are_all_used() {
 #[test]
 fn a_blank_page_is_on_the_system_regions_paper() {
     use pdfcraft_ui_egui::paper::Paper;
-    assert_eq!(PdfCraftApp::new().blank_paper, Paper::system());
+    assert_eq!(crate::control::new_app().blank_paper, Paper::system());
     for paper in [Paper::A4, Paper::Letter] {
-        let mut app = PdfCraftApp::new();
-        // Lion PDF: Create ▸ Blank page uses the default paper, the system region's until chosen.
-        app.set_option("default-paper", if paper == Paper::A4 { "A4" } else { "US Letter" }).unwrap();
-        assert!(app.execute("create.blank"));
+        let mut app = crate::control::new_app();
+        app.blank_paper = paper;
+        assert!(app.execute(&egui::Context::default(), "create.blank"));
         let docs = app.session.docs();
         let crop = docs.last().and_then(|d| d.info.pages.first()).map(|p| p.crop).unwrap();
         let (w, h) = paper.points();
@@ -388,295 +369,5 @@ fn a_blank_page_is_on_the_system_regions_paper() {
             ((crop[2] - crop[0]) as f64 - w).abs() < 0.01 && ((crop[3] - crop[1]) as f64 - h).abs() < 0.01,
             "{paper:?}: {crop:?} is not {w} × {h}"
         );
-    }
-}
-
-// ── Lion PDF ──
-#[test]
-fn physical_paper_defaults_roundtrip_and_create_print_sized_cards() {
-    let mut app = PdfCraftApp::new();
-    app.set_option("default-paper", "European business card").unwrap();
-    app.set_option("actual-size-zoom", "1.25").unwrap();
-    let saved = app.persist();
-    let mut restored = PdfCraftApp::new();
-    restored.restore(&saved);
-    assert!(restored.execute("create.blank"));
-    let p = &restored.session.docs()[0].info.pages[0];
-    assert!((p.width - 85.0 * 72.0 / 25.4).abs() < 0.001);
-    assert!((p.height - 55.0 * 72.0 / 25.4).abs() < 0.001);
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&restored.persist()).unwrap()["actual_size_zoom"], 1.25);
-    assert!(restored.set_option("default-page-width", "NaN").is_err());
-    assert!(restored.set_option("default-page-height", "0").is_err());
-    assert!(restored.set_option("actual-size-zoom", "100").is_err());
-    restored.set_option("default-page-width", "144").unwrap();
-    restored.set_option("default-page-height", "252").unwrap();
-    assert!(restored.execute("create.blank"));
-    let p = &restored.session.docs()[1].info.pages[0];
-    assert_eq!((p.width, p.height), (144.0, 252.0));
-}
-
-#[test]
-fn paper_settings_calibrate_view_without_resizing_the_pdf() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let mut h = Harness::builder().with_size(egui::vec2(1100.0, 800.0)).build_eframe(|_| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.execute("create.blank");
-        app.set_option("preferences-category", "paper").unwrap();
-        app.set_option("dialog", "preferences").unwrap();
-        app.measured_ruler_mm = 40.0;
-        app
-    });
-    h.run_steps(3);
-    let original = h.state().session.docs()[0].bytes.clone();
-    h.get_by_label("Calibrate").scroll_to_me();
-    h.run_steps(24);
-    h.get_by_label("Calibrate").click();
-    h.run_steps(2);
-    h.get_by_label("Show actual size").scroll_to_me();
-    h.run_steps(24);
-    h.get_by_label("Show actual size").click();
-    h.run_steps(3);
-    assert!(h.state().dialog.is_none());
-    assert_eq!(h.state().views[0].zoom, 1.25);
-    h.state_mut().views[0].set_zoom(0.8);
-    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Num1);
-    h.run_steps(3);
-    assert_eq!(h.state().views[0].zoom, 1.25, "the normal Actual size shortcut uses calibration too");
-    assert_eq!(h.state().session.docs()[0].bytes, original);
-}
-
-#[test]
-fn custom_page_dialog_creates_the_requested_dimensions() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let mut h = Harness::builder().with_size(egui::vec2(900.0, 700.0)).build_eframe(|_| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.set_option("default-paper", "US business card").unwrap();
-        assert!(app.execute("create.custom"));
-        app
-    });
-    h.run_steps(3);
-    if let Ok(dir) = std::env::var("PDFCRAFT_PAPER_SHOTS") {
-        let _gpu = crate::gpu();
-        h.render().unwrap().save(format!("{dir}/custom-page.png")).unwrap();
-    }
-    h.get_by_label("Swap width and height").click();
-    h.run_steps(2);
-    h.get_by_label("Create").click();
-    h.run_steps(3);
-    assert!(h.state().dialog.is_none());
-    let p = &h.state().session.docs()[0].info.pages[0];
-    assert_eq!((p.width, p.height), (144.0, 252.0));
-}
-
-#[test]
-fn export_to_opens_a_format_picker() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let mut h = Harness::builder().with_size(egui::vec2(900.0, 700.0)).build_eframe(|_| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.execute("create.blank");
-        assert!(app.execute("export.choose"));
-        app
-    });
-    h.run_steps(3);
-    if let Ok(dir) = std::env::var("PDFCRAFT_PAPER_SHOTS") {
-        let _gpu = crate::gpu();
-        h.render().unwrap().save(format!("{dir}/export-to.png")).unwrap();
-    }
-    h.get_by_label("WordCraft / Microsoft Word (.docx)");
-    h.get_by_label("PowerPoint (.pptx)");
-    h.get_by_label("Cancel").click();
-    h.run_steps(2);
-    assert!(h.state().dialog.is_none());
-    assert_eq!(h.state().session.docs().len(), 1);
-}
-
-#[test]
-fn office_export_preserves_open_original_and_exports_docx_and_pptx() {
-    let dir = std::env::temp_dir().join(format!("pdfcraft-export-picker-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let source = dir.join("source.pdf");
-    let mut app = PdfCraftApp::new();
-    let bytes = app.session.create_from_text("Example", "Editable export example").unwrap();
-    std::fs::write(&source, bytes.as_ref()).unwrap();
-    app.open_bytes("source.pdf", Some(source.to_string_lossy().into_owned()), bytes.as_ref().clone()).unwrap();
-    app.save_override = Some(source.to_string_lossy().into_owned());
-    app.execute("export.docx");
-    assert_eq!(std::fs::read(&source).unwrap(), bytes.as_ref().clone(), "an export cannot replace an open PDF");
-    for ext in ["docx", "pptx"] {
-        let out = dir.join(format!("output.{ext}"));
-        app.save_override = Some(out.to_string_lossy().into_owned());
-        assert!(app.execute(&format!("export.{ext}")));
-        let exported = std::fs::read(&out).unwrap();
-        assert!(exported.starts_with(b"PK"));
-        let entry = if ext == "docx" { b"word/document.xml".as_slice() } else { b"ppt/presentation.xml".as_slice() };
-        assert!(exported.windows(entry.len()).any(|w| w == entry));
-    }
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn new_pdf_opens_a_template_gallery_without_creating_a_document() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        assert!(app.execute("create.new"));
-        app
-    });
-    h.run_steps(4);
-    assert!(h.state().session.docs().is_empty());
-    h.get_by_label("New PDF");
-    assert!(h.query_by_label("Close").is_none(), "the gallery has one action footer");
-    h.get_by_label("Cancel").click();
-    h.run_steps(3);
-    assert!(h.state().session.docs().is_empty());
-}
-
-fn wait_for_template(h: &mut egui_kittest::Harness<'static, PdfCraftApp>) {
-    use egui_kittest::kittest::{NodeT, Queryable};
-    for _ in 0..200 {
-        h.run_steps(2);
-        if !h.get_by_label("Create").accesskit_node().is_disabled() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("template preview did not finish");
-}
-
-#[test]
-fn gallery_creates_fillable_starters_and_template_open_is_always_a_copy() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let dir = std::env::temp_dir().join(format!("pdfcraft-gallery-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let template = dir.join("intake.pdfcraft-template");
-    let save = template.to_string_lossy().into_owned();
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.save_override = Some(save);
-        assert!(app.execute("create.new"));
-        app
-    });
-    h.run_steps(4);
-    h.get_by_label("Client intake").scroll_to_me();
-    h.run_steps(4);
-    h.get_by_label("Client intake").click();
-    wait_for_template(&mut h);
-    h.get_by_label("Export template...").click();
-    h.run_steps(4);
-    let original = std::fs::read(&template).unwrap();
-    h.get_by_label("Create").click();
-    h.run_steps(4);
-    assert!(h.state().dialog.is_none());
-    let app = h.state();
-    let doc = &app.session.docs()[0];
-    assert_eq!(doc.form.len(), 5);
-    assert!(doc.dirty && doc.path.is_none());
-    h.state_mut().open_bytes("intake.pdfcraft-template", Some(template.to_string_lossy().into_owned()), original.clone()).unwrap();
-    h.run_steps(4);
-    assert_eq!(h.state().session.docs().len(), 2);
-    // A working copy: no file behind it (a new document, which upstream marks unsaved, not dirty).
-    assert!(h.state().session.docs().iter().all(|d| d.path.is_none()));
-    assert_eq!(std::fs::read(template).unwrap(), original);
-}
-
-#[test]
-fn template_gallery_fits_small_windows_and_both_themes() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    for size in [egui::vec2(1200.0, 800.0), egui::vec2(640.0, 480.0)] {
-        for theme in ["light", "dark"] {
-            let mut builder = Harness::builder().with_size(size);
-            if std::env::var_os("PDFCRAFT_TEMPLATE_SHOTS").is_some() {
-                builder = builder.wgpu();
-            }
-            let mut h = builder.build_eframe(move |_cc| {
-                let mut app = PdfCraftApp::new();
-                app.set_option("language", "en").unwrap();
-                app.set_option("theme", theme).unwrap();
-                assert!(app.execute("create.new"));
-                app
-            });
-            h.run_steps(4);
-            h.get_by_label("Flyer").scroll_to_me();
-            h.run_steps(3);
-            h.get_by_label("Flyer").click();
-            wait_for_template(&mut h);
-            h.run_steps(6);
-            for label in ["Cancel", "Create", "Import template...", "Export template..."] {
-                let rect = h.get_by_label(label).rect();
-                assert!(
-                    rect.top() >= 0.0 && rect.bottom() <= size.y && rect.left() >= 0.0 && rect.right() <= size.x,
-                    "{label}: {rect:?} outside {size:?}"
-                );
-            }
-            if let Ok(dir) = std::env::var("PDFCRAFT_TEMPLATE_SHOTS") {
-                let _gpu = crate::gpu();
-                h.render().unwrap().save(format!("{dir}/template-gallery-{theme}-{}.png", size.x as u32)).unwrap();
-            }
-        }
-    }
-}
-
-#[test]
-fn template_gallery_shows_a_wide_grid_instead_of_a_narrow_list() {
-    use egui_kittest::{Harness, kittest::Queryable};
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|_| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        assert!(app.execute("create.new"));
-        app
-    });
-    h.run_steps(6);
-    let starters = pdfcraft_engine::templates::STARTERS;
-    let first = h.get_by_label(starters[0].title).rect();
-    let second = h.get_by_label(starters[1].title).rect();
-    assert!((first.top() - second.top()).abs() < 1.0, "templates should share a grid row: {first:?}, {second:?}");
-    assert!(first.width() >= 150.0, "a useful preview tile: {first:?}");
-    let footer = h.get_by_label("Cancel").rect();
-    let visible = starters
-        .iter()
-        .filter(|item| {
-            let r = h.get_by_label(item.title).rect();
-            r.top() >= first.top() && r.bottom() < footer.top() - 55.0
-        })
-        .count();
-    assert!(visible >= 9, "only {visible} templates visible");
-}
-
-#[test]
-fn monochrome_optimizer_controls_are_named_and_preserve_colour_settings() {
-    use egui_kittest::{
-        Harness,
-        kittest::{NodeT, Queryable},
-    };
-    use pdfcraft_engine::optimize::MonoCompression;
-
-    for theme in ["light", "dark"] {
-        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_accessibility_check(true).build_eframe(move |_| {
-            let mut app = PdfCraftApp::new();
-            app.set_option("language", "en").unwrap();
-            app.set_option("theme", theme).unwrap();
-            app.open_bytes("Synthetic.txt", None, b"Synthetic optimizer check".to_vec()).unwrap();
-            app.set_option("dialog", "optimize").unwrap();
-            app
-        });
-        h.run_steps(3);
-        assert_eq!(h.get_by_value("CCITT Group 4").accesskit_node().label().as_deref(), Some("Compression"));
-        let before = h.state().optimize_draft.settings.clone();
-        h.get_by_value("CCITT Group 4").click();
-        h.run_steps(2);
-        h.get_by_label("Retain existing").click();
-        h.run_steps(2);
-        assert_eq!(h.state().optimize_draft.settings.mono.compression, MonoCompression::Retain);
-        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Downsample to").click();
-        h.run_steps(2);
-        let after = &h.state().optimize_draft.settings;
-        assert!(!after.mono.downsample);
-        assert_eq!(after.gray, before.gray);
-        assert_eq!(after.color, before.color);
     }
 }

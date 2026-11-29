@@ -70,14 +70,14 @@ jobs:
           cargo metadata --locked --format-version 1 > /dev/null
           python3 - <<'PY'
           import os, sys, tomllib
-          # Lion's reviewed Glass creation backport; no other fork or revision is trusted.
-          lion_egui = "git+https://github.com/gh0sted5456-us/egui.git?rev=4aa7a0993e4f003c4cdc5ea297e59d749ef98523#4aa7a0993e4f003c4cdc5ea297e59d749ef98523"
+          # Lion's reviewed Glass backport (creation and no-redirection bitmap); no other fork or revision is trusted.
+          lion_egui = "git+https://github.com/gh0sted5456-us/egui.git?rev=395bd41600ed28281018c99af179a7d00aa01554#395bd41600ed28281018c99af179a7d00aa01554"
           def reviewed(source, repository):
               return source.startswith("git+https://github.com/storytold/") or (
                   repository == "gh0sted5456-us/pdfcraft" and source == lion_egui)
           assert reviewed(lion_egui, "gh0sted5456-us/pdfcraft")
           assert not reviewed(lion_egui, "storytold/pdfcraft")
-          assert not reviewed(lion_egui.replace("4aa7a099", "00000000"), "gh0sted5456-us/pdfcraft")
+          assert not reviewed(lion_egui.replace("395bd416", "00000000"), "gh0sted5456-us/pdfcraft")
           assert not reviewed(lion_egui.replace("egui.git", "other.git"), "gh0sted5456-us/pdfcraft")
           assert not reviewed(lion_egui.replace("https:", "http:"), "gh0sted5456-us/pdfcraft")
           lock = tomllib.load(open("Cargo.lock", "rb"))
@@ -112,7 +112,9 @@ jobs:
       # (upstream run 44364342368; Lion's main hit it too). Leave bounded room for setup and
       # post-job cleanup. This changes no test watchdog or selection; craft-common-actions#60.
       # The font-notice regression check upstream adds to `command` runs in git-sources here.
-      timeout-minutes: 90
+      # A run whose dependency cache misses (the craft-frame adoption, PR #23) spent 85 min
+      # compiling and was cancelled at 90 before its tests finished, so allow 150.
+      timeout-minutes: 150
       # Windows checks what differs by platform: the build (with resources) and the tests.
       windows-command: |
         cargo clippy --workspace --all-targets --locked -- -D warnings
