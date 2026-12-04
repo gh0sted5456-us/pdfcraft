@@ -94,6 +94,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          . ./packaging/windows/ci-file-owner.ps1
           ./packaging/windows/test-runic-tag.ps1
           cargo fmt --all --check
           if ($LASTEXITCODE) { throw 'Formatting failed' }
@@ -103,7 +104,7 @@ jobs:
           }
           cargo clippy --release --locked --target x86_64-pc-windows-msvc -p pdfcraft -p pdfcraft-ui-egui -p pdfcraft-engine -p pdfcraft-platform -p pdfcraft-cli -p pdfcraft-automation --all-targets -- -D warnings
           if ($LASTEXITCODE) { throw 'Strict Clippy failed' }
-          cargo test --release --locked --target x86_64-pc-windows-msvc -p pdfcraft-platform
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-platform
           if ($LASTEXITCODE) { throw 'Windows platform regressions failed' }
       - name: Build and inspect Windows packages
         shell: pwsh
