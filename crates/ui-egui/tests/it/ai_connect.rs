@@ -1,4 +1,4 @@
-//! Lion PDF: Help ▸ Connect AI assistants… shows the MCP settings to copy, confined to one folder.
+//! Runic: Help ▸ Connect AI assistants… shows the MCP settings to copy, confined to one folder.
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -31,7 +31,7 @@ fn connect_ai_shows_settings_for_the_chosen_folder_and_copies_them() {
     assert!(h.state_mut().execute("help.connect_ai"));
     h.run_steps(3);
     h.get_by_label("Title: Connect AI assistants");
-    h.get_by_label_contains("Lion PDF starts nothing");
+    h.get_by_label_contains("Runic starts nothing");
     h.get_by_label(&folder.display().to_string());
     assert_eq!(h.query_all(By::new().role(Role::Button).label("Copy")).count(), 2, "Claude Desktop and Claude Code");
 

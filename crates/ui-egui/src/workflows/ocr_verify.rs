@@ -1541,7 +1541,7 @@ fn language_name(code: &str) -> String {
 /// The Engine dropdown's text.
 fn engine_label(engine: EngineChoice) -> &'static str {
     match engine {
-        EngineChoice::Lion => "Lion PDF",
+        EngineChoice::Lion => "Runic",
         EngineChoice::Auto => tl!("Automatic"),
         EngineChoice::Ocrs => "ocrs",
         EngineChoice::Tesseract => "Tesseract",
@@ -1565,7 +1565,7 @@ fn engine_combo(ui: &mut egui::Ui, engine: &mut EngineChoice, strategy: &mut Mer
     ocr_ui::keep_asking_while_probing(ui.ctx());
     craft_ui::ComboBox::from_id_salt("ocr-verify-engine").width(120.0).selected_text(engine_label(*engine)).show_ui(ui, |ui| {
         for (choice, label) in [
-            (EngineChoice::Lion, "Lion PDF"),
+            (EngineChoice::Lion, "Runic"),
             (EngineChoice::Auto, tl!("Automatic")),
             (EngineChoice::Ocrs, "ocrs"),
             (EngineChoice::Tesseract, "Tesseract"),
@@ -1579,7 +1579,7 @@ fn engine_combo(ui: &mut egui::Ui, engine: &mut EngineChoice, strategy: &mut Mer
                 }
                 None => {
                     resp.on_hover_text(match choice {
-                        EngineChoice::Lion => tl!("Lion PDF's engine: accented Latin, Japanese and Chinese, with page orientation and deskew"),
+                        EngineChoice::Lion => tl!("Runic's engine: accented Latin, Japanese and Chinese, with page orientation and deskew"),
                         EngineChoice::Auto => tl!("Both engines, combined as the Strategy says"),
                         EngineChoice::Ocrs => tl!("The built-in engine (pure Rust)"),
                         EngineChoice::Tesseract => tl!("The tesseract program, run as an external process"),

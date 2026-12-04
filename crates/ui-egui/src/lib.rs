@@ -12,7 +12,7 @@
 use crate::control::Host as _;
 
 /// The personal fork's display name; storage and update identities remain compatible.
-pub const APP_NAME: &str = "Lion PDF";
+pub const APP_NAME: &str = "Runic";
 
 /// Translate an English UI string into the current language (see [`i18n`]).
 macro_rules! tl {
@@ -542,7 +542,7 @@ pub struct PdfCraftApp {
     /// The folder scan behind File ▸ Open next / previous PDF in folder, while it runs.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folder_step: Option<folder_step::FolderStep>,
-    /// Lion PDF: the folder Help ▸ Connect AI assistants… lets an assistant use, once chosen.
+    /// Runic: the folder Help ▸ Connect AI assistants… lets an assistant use, once chosen.
     pub ai_connect_folder: Option<std::path::PathBuf>,
     #[cfg(all(test, not(target_arch = "wasm32")))]
     open_prepare_gate: Option<std::sync::Arc<open_worker::PrepareGate>>,

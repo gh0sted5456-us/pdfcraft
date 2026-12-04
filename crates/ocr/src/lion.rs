@@ -1,4 +1,4 @@
-//! Lion PDF's recognition engine, in the [`Recognizer`] frame: English through ocrs, accented
+//! Runic's recognition engine, in the [`Recognizer`] frame: English through ocrs, accented
 //! Latin through a PP-OCRv5 Latin model, and Japanese, Chinese and the Nordic languages through
 //! the optional multilingual PaddleOCR models, with page orientation from PP-LCNet
 //! ([`LionOcr::orientation`]) and deskew and paper-edge crop beside it ([`crate::scan`],
@@ -363,7 +363,7 @@ impl LionOcr {
     }
 }
 
-/// Lion PDF's engine as a [`Recognizer`]: loads its models for the language asked for, once, and
+/// Runic's engine as a [`Recognizer`]: loads its models for the language asked for, once, and
 /// keeps them.
 #[derive(Default)]
 pub struct LionRecognizer {

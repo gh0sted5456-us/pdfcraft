@@ -510,7 +510,7 @@ fn ocr_verify_screen_focus_ring_and_empty_walk() {
 /// #6599: in a short window (a small screen, or a large display scale) the dialog's settings
 /// scroll, and Cancel and Recognize text stay on screen below them instead of running off it.
 #[test]
-#[ignore = "Lion PDF: the title and buttons stay in reach, but Cancel's click after the settings scroll does not reach its dialog window (follow-up)"]
+#[ignore = "Runic: the title and buttons stay in reach, but Cancel's click after the settings scroll does not reach its dialog window (follow-up)"]
 fn recognize_text_keeps_its_buttons_in_a_short_window() {
     use egui::accesskit::Role;
     // 173 is the smallest window (520 pt) at the largest interface size (300%), 208 is 250%.

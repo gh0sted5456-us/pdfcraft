@@ -879,7 +879,7 @@ pub(crate) fn page_input(cx: PageToolContext<'_>, lines: &[pdfcraft_engine::Text
         let p = ptr.pos.unwrap_or(d.start);
         let dx = p.x - d.start.x;
         let preview = match d.grip {
-            // Lion PDF: a moving paragraph snaps to the edges and centres of the page's other objects.
+            // Runic: a moving paragraph snaps to the edges and centres of the page's other objects.
             Grip::Move => {
                 b.translate(view.objects.snap_drag(ui, xf, page, info, b, &[ObjectTarget { kind: ObjectKind::Text, index: d.block }], p - d.start))
             }
@@ -1148,7 +1148,7 @@ pub(crate) fn overlay(ctx: &egui::Context, keys: PageKeys, view: &mut DocView, i
                     .desired_width(width)
                     .desired_rows(rows)
                     .show(ui);
-                // Lion PDF: misspelled words are underlined, with suggestions on right-click.
+                // Runic: misspelled words are underlined, with suggestions on right-click.
                 crate::spelling_ui::annotate(ui, &mut output, &mut ed.text, None);
                 // The editor paints over the page with no visible label; name it for assistive tech.
                 output.response.response.clone().accessible_name(tl!("Text editing line"));

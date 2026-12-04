@@ -37,7 +37,7 @@ pub struct DigitalIdEntry {
     pub issuer: String,
     pub email: String,
     pub expires: String,
-    /// Why the ID can't sign (a Windows store certificate whose key PdfCraft can't use): shown
+    /// Why the ID can't sign (a Windows store certificate whose key Runic can't use): shown
     /// greyed with the reason, and never selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unusable: Option<String>,
@@ -236,7 +236,7 @@ pub(crate) fn page_input(cx: PageToolContext<'_>, free: bool, view: &mut DocView
     }
 }
 
-/// Where new digital IDs are saved: next to the recovery folder (`…/PdfCraft/Digital IDs`, or
+/// Where new digital IDs are saved: next to the recovery folder (`…/Runic/Digital IDs`, or
 /// `PdfCraftData/Digital IDs` in portable mode).
 fn id_dir() -> Option<PathBuf> {
     crate::recovery::RecoveryStore::default_dir().and_then(|d| d.parent().map(|p| p.join("Digital IDs")))
@@ -1229,9 +1229,9 @@ impl SignProtection {
             Self::NoChanges => "Lock the entire document (PDF certification)",
             Self::Forms => "Allow forms and signatures (PDF certification)",
             Self::Comments => "Allow comments, forms and signatures (PDF certification)",
-            Self::ExistingPages => "Protect existing pages; allow adding pages (PdfCraft)",
-            Self::SignedPage => "Protect this signature's page (PdfCraft)",
-            Self::SelectedPages => "Protect selected pages (PdfCraft)",
+            Self::ExistingPages => "Protect existing pages; allow adding pages (Runic)",
+            Self::SignedPage => "Protect this signature's page (Runic)",
+            Self::SelectedPages => "Protect selected pages (Runic)",
         }
     }
 }
@@ -1545,7 +1545,7 @@ pub(crate) fn remove_dialog(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens
         ui.add(
             egui::Label::new(
                 egui::RichText::new(tl!(
-                    "A signature that is part of a page's content, like a scanned page, is not a field or an annotation, so it can't be removed on its own, and PdfCraft doesn't erase parts of a page to hide it. To take it out, redact that area (Redact), or delete the picture with Edit PDF when the signature is an image of its own."
+                    "A signature that is part of a page's content, like a scanned page, is not a field or an annotation, so it can't be removed on its own, and Runic doesn't erase parts of a page to hide it. To take it out, redact that area (Redact), or delete the picture with Edit PDF when the signature is an image of its own."
                 ))
                 .color(t.text_muted),
             )

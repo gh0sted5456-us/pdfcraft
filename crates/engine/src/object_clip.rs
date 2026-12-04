@@ -150,7 +150,7 @@ fn delete_one(page: usize, t: ObjectTarget) -> Edit {
         ObjectKind::Text => Edit::EditTextBlock { page, block: t.index, text: String::new(), style: crate::BlockStyle::default() },
         ObjectKind::Image => Edit::EditPageImage { page, index: t.index, change: crate::ImageEdit::Delete },
         ObjectKind::Added => Edit::DeleteContent { page, index: t.index },
-        // Lion PDF: a vector path; one deletion renumbers only the paths after it.
+        // Runic: a vector path; one deletion renumbers only the paths after it.
         ObjectKind::Path => Edit::DeletePaths { page, paths: vec![t.index] },
     }
 }

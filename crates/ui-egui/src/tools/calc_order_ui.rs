@@ -891,7 +891,7 @@ pub(crate) fn paint_page(
     let mut on_page: Vec<(&str, ObjRef, Rect)> = Vec::new();
     for f in form {
         if let Some(w) = f.widgets.iter().find(|w| w.page == Some(page) && !w.hidden) {
-            // Lion PDF: a no-rotate widget is shown upright on a rotated page.
+            // Runic: a no-rotate widget is shown upright on a rotated page.
             on_page.push((&f.name, f.obj, crate::forms_ui::widget_screen_rect(xf, info, page, w)));
         }
     }

@@ -39,7 +39,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-      # The interface translations: craft-i18n at craft-i18n.rev (Lion PDF's own rows are in
+      # The interface translations: craft-i18n at craft-i18n.rev (Runic's own rows are in
       # crates/ui-egui/i18n-lion). Sets CRAFT_I18N_DIR and CRAFT_I18N_REQUIRED=1.
       - name: Check out craft-i18n
         uses: storytold/craft-common-actions/actions/checkout-craft-i18n@59d1ecc4ea15ab59f8d60d38b147d5016c1f1385
@@ -101,7 +101,7 @@ jobs:
           $setup = "dist/pdfcraft-$env:FORK_VERSION-with-printer-x64.exe"
           $sha = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           "$sha  $([IO.Path]::GetFileName($setup))" | Set-Content dist/SHA256SUMS.txt -Encoding utf8
-          gh release create "fork-v$env:FORK_VERSION" --repo $env:GITHUB_REPOSITORY --target $head --title "Lion PDF $env:FORK_VERSION" --generate-notes --draft $setup dist/SHA256SUMS.txt "dist/release/pdfcraft-$env:FORK_VERSION-windows-x64.msi" "dist/release/pdfcraft-$env:FORK_VERSION-windows-x64-portable.zip"
+          gh release create "fork-v$env:FORK_VERSION" --repo $env:GITHUB_REPOSITORY --target $head --title "Runic $env:FORK_VERSION" --generate-notes --draft $setup dist/SHA256SUMS.txt "dist/release/pdfcraft-$env:FORK_VERSION-windows-x64.msi" "dist/release/pdfcraft-$env:FORK_VERSION-windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { throw 'Draft asset upload failed' }
           # Unpublished drafts can have no tag ref yet: resolve their numeric release ID.
           $pages = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp

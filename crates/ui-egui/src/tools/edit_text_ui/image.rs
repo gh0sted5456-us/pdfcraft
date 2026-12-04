@@ -896,7 +896,7 @@ pub(crate) fn image_input(cx: &ImageCx<'_>, images: &[pdfcraft_engine::PageImage
                             apply_resize(drag.initial_rect, handle, delta)
                         }
                     }
-                    // Lion PDF: a moving picture snaps to the edges and centres of the page's other objects.
+                    // Runic: a moving picture snaps to the edges and centres of the page's other objects.
                     DragTarget::Move => drag.initial_rect.translate(view.objects.snap_drag(
                         ui,
                         xf,
@@ -1162,7 +1162,7 @@ pub(crate) fn image_context_menu(
         view.image_selection = None;
         view.pending_edit = edit(E::Ungroup);
     }
-    // Lion PDF: grouped artwork can be replaced by a picture too, in the same place and size.
+    // Runic: grouped artwork can be replaced by a picture too, in the same place and size.
     if item(ui, true, tl!("Replace image")) {
         *action = Some(ImageAction::Replace(page, hit));
     }

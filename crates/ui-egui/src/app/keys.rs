@@ -3,7 +3,7 @@ use crate::page_keys::PageKeys;
 
 impl PdfCraftApp {
     pub(super) fn shortcuts(&mut self, ctx: &egui::Context) {
-        // Lion PDF: Actual size uses the zoom the user calibrated.
+        // Runic: Actual size uses the zoom the user calibrated.
         for view in &mut self.views {
             view.actual_size_zoom = self.actual_size_zoom;
         }
@@ -31,7 +31,7 @@ impl PdfCraftApp {
         }
         // The other dialogs and prompts are modal too (⌘W closed the file behind Preferences,
         // #870).
-        // Lion PDF: the Assistant window keeps its own keys too.
+        // Runic: the Assistant window keeps its own keys too.
         if self.modal_open() || self.dialog == Some(Dialog::Assistant) {
             return;
         }
@@ -72,7 +72,7 @@ impl PdfCraftApp {
             }
             self.tool_keys(i, ctx);
             let keys = self.page_keys;
-            // Lion PDF: a group selection moves with the arrows too.
+            // Runic: a group selection moves with the arrows too.
             if matches!(self.quick_tool, QuickTool::EditText | QuickTool::GroupSelect)
                 && let Some(doc) = self.session.get(self.views[i].id)
             {

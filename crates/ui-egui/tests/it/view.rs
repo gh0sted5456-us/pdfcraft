@@ -1247,7 +1247,7 @@ fn preferences_turn_on_always_use_my_default_zoom_and_page_layout() {
     use egui_kittest::kittest::Queryable;
     let mut h = harness(&[]);
     h.state_mut().set_option("preferences-category", "documents").unwrap();
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -1270,7 +1270,7 @@ fn preferences_turn_on_always_use_my_default_zoom_and_page_layout_updates_open_d
     assert_ne!(h.state().views[0].fit, pdfcraft_ui_egui::canvas::Fit::Width);
     assert!(!h.state().views[1].continuous());
     assert_ne!(h.state().views[1].fit, pdfcraft_ui_egui::canvas::Fit::Width);
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -1291,7 +1291,7 @@ fn preferences_toggle_continuous_scrolling_updates_active_document() {
     let mut h = harness(&[("default-continuous", "off"), ("continuous", "off")]);
     assert!(!h.state().view_defaults.continuous);
     assert!(!h.state().views[0].continuous());
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -1319,7 +1319,7 @@ fn preferences_during_full_screen_updates_saved_normal_display_and_restores_on_e
     assert!(!h.state().views[0].continuous());
     assert_eq!(h.state().views[0].fit, Fit::Page);
 
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -1360,7 +1360,7 @@ fn preferences_toggle_continuous_during_full_screen_updates_saved_normal_display
     assert!(!h.state().views[0].continuous());
     assert_eq!(h.state().views[0].fit, Fit::Page);
 
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -1396,7 +1396,7 @@ fn preferences_with_always_default_view_on_toggling_continuous_preserves_custom_
     assert!(!h.state().views[0].continuous());
     assert_eq!(h.state().views[0].zoom, 2.0);
 
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -1416,7 +1416,7 @@ fn preferences_set_the_default_zoom() {
     use egui_kittest::kittest::Queryable;
     let mut h = harness(&[]);
     h.state_mut().set_option("preferences-category", "documents").unwrap();
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(3);
@@ -3872,7 +3872,7 @@ fn a_page_whose_content_was_cut_is_named_in_a_notice() {
     h.run_steps(2);
     assert_eq!(h.state().views[0].cut_pages(), [0]);
     assert!(h.state().views[0].page_errors().is_empty(), "a cut page still draws");
-    h.get_by_label_contains("Page 1 holds more content than PdfCraft can read");
+    h.get_by_label_contains("Page 1 holds more content than Runic can read");
     // Automation counts pages from 1, as the notice does (review on #2113).
     let client = slot.lock().unwrap().take().expect("the control channel");
     let rx = client.send("ui.state", serde_json::json!({}));
@@ -3890,7 +3890,7 @@ fn a_page_whose_content_was_cut_is_named_in_a_notice() {
     assert_eq!(state["active"]["cut_pages"], serde_json::json!([1]), "{state}");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn manual_zoom_follows_window_resizing_by_default() {
     use pdfcraft_ui_egui::canvas::Fit;
@@ -3948,7 +3948,7 @@ fn preferences_choose_the_window_resize_behavior() {
     use pdfcraft_ui_egui::canvas::ResizeZoom;
     let mut h = harness(&[]);
     h.state_mut().set_option("preferences-category", "documents").unwrap();
-    // Lion PDF: Preferences opens on a category; these settings are under Documents.
+    // Runic: Preferences opens on a category; these settings are under Documents.
     h.state_mut().preferences_category = pdfcraft_ui_egui::PreferencesCategory::Documents;
     assert!(h.state_mut().execute("app.preferences"));
     h.run_steps(8);

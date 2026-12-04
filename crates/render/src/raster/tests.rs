@@ -11920,7 +11920,7 @@ fn a_to_unicode_cmap_reads_its_mappings_past_a_token_it_cannot_parse() {
     assert!(CMap::parse(unclosed.as_bytes(), |_| None).is_some_and(|c| c.lookup_bf_string(0x48).is_some()));
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn no_rotate_widgets_stay_upright_at_their_corner_on_rotated_pages() {
     // A 30 × 20 appearance: red in its top-left quarter, blue elsewhere.

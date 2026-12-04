@@ -595,7 +595,7 @@ fn a_picture_for_a_native_edit_paste_with_a_context_menu_open_lands_on_the_page(
     assert_eq!(can_undo(&h, 0).as_deref(), Some("Add image"), "the picture landed on the page");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 fn fixture_with_shape(clipping: bool, background: bool, shape: bool) -> Vec<u8> {
     let stream = |body: &str, dict: &str| format!("<< {dict} /Length {} >>\nstream\n{body}\nendstream", body.len());
     let mut objects = vec![

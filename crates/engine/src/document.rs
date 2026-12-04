@@ -203,7 +203,7 @@ impl std::fmt::Display for TextNotice {
         match (&self.field, self.redrawn_elsewhere) {
             (Some(name), true) => write!(
                 f,
-                "form field {name:?} (page {page}) holds {ch}, which its font can't draw: the value is saved, PdfCraft shows ? in its place, and other PDF viewers redraw the field from the value"
+                "form field {name:?} (page {page}) holds {ch}, which its font can't draw: the value is saved, Runic shows ? in its place, and other PDF viewers redraw the field from the value"
             ),
             (Some(name), false) => write!(
                 f,
@@ -874,7 +874,7 @@ pub(crate) fn write_display_copy(
     display: &pdfcraft_cos::Document,
     signatures: &mut [SignatureInfo],
 ) -> Arc<Vec<u8>> {
-    // Lion PDF: a certificate-protected file is shown from a decrypted copy (`bytes`): so is its
+    // Runic: a certificate-protected file is shown from a decrypted copy (`bytes`): so is its
     // display copy, or the renderer could not open it. It stays in memory, like `bytes`.
     let written = if certificate_secured(display) {
         let mut plain = display.clone();
@@ -1041,7 +1041,7 @@ pub(crate) fn shown_under_redactions(
         let kept: Vec<Object> = list.into_iter().filter(|o| !o.as_ref().is_some_and(|r| overlays.contains(&r))).collect();
         shown.update_dict(page.obj, |d| d.set(b"Contents".to_vec(), Object::Array(kept))).map_err(|e| EditError::Write(e.to_string()))?;
     }
-    // Lion PDF: the renderer cannot open certificate security: it reads a decrypted copy, in
+    // Runic: the renderer cannot open certificate security: it reads a decrypted copy, in
     // memory only, as the page view does.
     let bytes = Arc::new(
         if certificate_secured(&shown) {

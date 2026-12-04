@@ -727,7 +727,7 @@ fn format_text_rows_line_up_and_fit_the_panel() {
 /// The Tools pane can't be dragged narrower than Format text needs: at its smallest width no
 /// control reaches past the font list, which spans the panel.
 #[test]
-#[ignore = "Lion PDF: its tools pane is narrower than upstream's at its minimum (follow-up)"]
+#[ignore = "Runic: its tools pane is narrower than upstream's at its minimum (follow-up)"]
 fn format_text_fits_the_tools_pane_at_its_narrowest() {
     use egui::accesskit::Role;
     let mut h = harness();
@@ -1118,7 +1118,7 @@ fn added_picture_resizes_repeatedly_and_drags_back_from_out_of_bounds_without_sm
         _ => panic!(),
     };
     assert!(h.state_mut().apply_edit(pdfcraft_engine::Edit::UpdateContent { page: 0, index: 0, content: pdfcraft_engine::AddedContent::Image(img) }));
-    // Lion PDF: on Windows its header takes a second row, which leaves the page's bottom edge at
+    // Runic: on Windows its header takes a second row, which leaves the page's bottom edge at
     // the window's; show the whole page so the picture can be grabbed there.
     assert!(h.state_mut().execute("view.fit_one_page"));
     crate::support::settle(&mut h);
@@ -1760,7 +1760,7 @@ fn escape_closing_a_dialog_over_added_text_being_typed_keeps_the_typing() {
     assert!(open || added, "the typing stays");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn alignment_shortcuts_keep_the_added_text_draft_open_and_save_its_style() {
     use egui::{Key, Modifiers};

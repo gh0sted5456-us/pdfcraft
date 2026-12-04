@@ -281,7 +281,7 @@ fn translate(english: &'static str) -> String {
     // its four reserved labels no font this app ships or falls back to has a glyph for.
     // MissingGlyphPolicy::Panic (egui 0.37) crashes on it. The ordinary ellipsis every other
     // truncated label in this app already uses is in the bundled faces.
-    // Lion PDF: the overflow menu is titled in words.
+    // Runic: the overflow menu is titled in words.
     if english == "\u{22ef}" {
         return tl!("More").to_owned();
     }
@@ -719,7 +719,7 @@ mod tests {
         crate::i18n::set_current(crate::i18n::Lang::EN);
         let translated = translate("⋯");
         assert_ne!(translated, "⋯", "no installed font has this glyph");
-        assert_eq!(translated, "More", "Lion PDF titles the overflow menu in words");
+        assert_eq!(translated, "More", "Runic titles the overflow menu in words");
         for label in ["Menu", "Scroll menu up", "Scroll menu down"] {
             assert_eq!(translate(label), label, "plain ASCII reserved labels need no substitution");
         }

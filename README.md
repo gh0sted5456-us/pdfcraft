@@ -1,57 +1,54 @@
-# Lion PDF
+# Runic
 
-Lion PDF is an independent PDF reader and editor maintained by @gh0sted5456-us.
-It keeps Lion's classic interface, Glass theme, tool panes, and document workflows.
-Selected upstream fixes are reviewed and incorporated without adopting the Craft frame.
+Runic is an independent PDF reader and editor maintained by @gh0sted5456-us.
+It restores the classic Lion PDF 1.0.14 interface and workflows, with its own
+name and original icon. Selected upstream fixes are reviewed without adopting
+the Craft frame or its community promotion.
 
-This private candidate is **1.0.14 (restored.1)**, based on the verified Lion PDF
-1.0.14 release. See [restoration notes](docs/lion-restoration-20261204.md) for
-its exact baseline, selected fixes, and validation limits.
+This private candidate is **1.0.14 (restored.1)**. See
+[restoration notes](docs/lion-restoration-20261204.md) for the verified baseline,
+selective fixes, and validation limits. The [Runic branding notes](docs/runic-branding-20261204.md) cover the new name and icon.
 
 ## Windows portable build
 
-Extract the complete portable ZIP to a writable folder and run `pdfcraft.exe`.
-Keep `portable.txt`, the `models` folder, and the license files beside it.
-Portable mode keeps settings, logs, recovery data, and digital IDs in the
-`PdfCraftData` folder next to the executable. Back up that folder if it contains
-your settings or signing identities.
+Extract the complete ZIP to a writable folder and run `pdfcraft.exe`.
+The application identifies itself as Runic. Keep `portable.txt`, the `models`
+folder, and the license files beside it. Portable settings, logs, recovery data,
+and digital IDs stay in `PdfCraftData` next to the executable. Back up that
+folder if it contains settings or signing identities you need.
 
-The archive also includes `pdfcraft-cli.exe` for document automation. Run it
-with `--help` for supported commands. The automation server and the authenticated
-local UI control channel are opt-in.
+`pdfcraft-cli.exe` provides document automation; run it with `--help` for the
+supported commands. Existing binary, data, document, and automation identifiers
+remain compatible. Runic has a separate single-instance coordination namespace
+so a launch cannot hand its PDFs to an older Lion/PdfCraft window.
 
+The automation server and authenticated local UI control channel are opt-in.
 This candidate does not replace an installed copy or register a virtual printer.
-The original update check is manual. Installing a public release through it may
-replace the restored interface with a newer design.
+The existing update check is manual. Installing a public build through that
+feed may replace the restored interface; use reviewed Runic candidates.
 
 ## Document workflows
 
-- Read, search, annotate, and fill PDFs.
-- Organize, combine, split, rotate, and extract pages.
-- Edit document content, apply redactions, and export documents.
-- Work with forms, signatures, certificates, OCR, templates, and print production.
-- Choose light, dark, system, or Glass appearance and arrange the existing tool panes.
+Read, search, annotate, fill, organize, combine, split, edit, redact, and export
+PDFs. The restored tools also cover forms, signatures, certificates, OCR,
+templates, and print production. Choose light, dark, system, or Glass appearance
+and arrange the existing tool panes. Coverage varies with the document and
+feature; preserve original files and review important saved results.
 
-Support varies with the document and feature; preserve your original files and
-review the saved result for important work. Validation limits are recorded in the restoration report.
+## Development
 
-## Building this project
+The source is a Rust workspace: the desktop app is in `apps/pdfcraft`, the CLI
+in `apps/pdfcraft-cli`, presentation in `crates/ui-egui`, and document operations
+in `crates/engine`. Use the parent `Invoke-Project.ps1` on this workstation so
+builds, caches, compiler intermediates, and temporary files stay on the active
+project drive. Windows packaging uses `packaging/windows/package.ps1`.
 
-The relocatable working project includes the source checkout, pinned fonts,
-pinned translation catalogs, and owned dependency inputs. On this workstation,
-run Cargo through the parent `Invoke-Project.ps1` so build output, caches, and
-temporary files stay on the active project drive. Windows packaging uses
-`packaging/windows/package.ps1`.
-
-The source is a Rust workspace. The desktop application is in `apps/pdfcraft`,
-the CLI in `apps/pdfcraft-cli`, presentation in `crates/ui-egui`, and document
-operations in `crates/engine`. The `docs` folder contains development and
-feature documentation.
+The original Runic icon master and generation prompt are in
+`assets/app-icon/runic-master.png` and `assets/app-icon/runic-generation.md`.
 
 ## Licenses and attribution
 
 The application is available under [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE). Original copyright and license notices are
-preserved in [NOTICE](NOTICE), [ATTRIBUTION.md](ATTRIBUTION.md), and the
-individual dependency and asset licenses. Bundled fonts, icons, models, and
-other third-party materials retain their own licenses and credits.
+[Apache-2.0](LICENSE-APACHE). Copyright, license, and attribution notices remain
+in [NOTICE](NOTICE), [ATTRIBUTION.md](ATTRIBUTION.md), and the individual font,
+icon, model, asset, and dependency license files.

@@ -71,7 +71,7 @@ const LANGUAGE_COUNT: usize = 37;
 /// The languages PdfCraft offers. English first: it is the fallback and the source language.
 pub static LANGUAGES: [LangInfo; LANGUAGE_COUNT] = [
     LangInfo { code: "en", rtl: false },
-    // Lion PDF: British English, from the overlay catalog `i18n-lion/en-gb.tsv` (see build.rs).
+    // Runic: British English, from the overlay catalog `i18n-lion/en-gb.tsv` (see build.rs).
     LangInfo { code: "en-gb", rtl: false },
     LangInfo { code: "ja", rtl: false },
     // Simplified Chinese; `zh`, `zh-CN`, `zh-SG` and `zh-Hans-*` locales resolve here (see `candidates`).
@@ -202,7 +202,7 @@ impl Lang {
 
     /// A language by its exact code (any case): one of [`LANGUAGES`] whose catalogs are embedded.
     pub fn from_code(code: &str) -> Option<Lang> {
-        // Lion PDF: US English is offered as "English (US)" beside British English.
+        // Runic: US English is offered as "English (US)" beside British English.
         if code.eq_ignore_ascii_case("en-us") {
             return Some(Self::EN);
         }
@@ -244,7 +244,7 @@ impl Lang {
     /// The language's name in itself (its `@id language.name` row), shown in the Preferences
     /// dropdown.
     pub fn name(self) -> &'static str {
-        // Lion PDF offers British English too, so the source language says which English it is.
+        // Runic offers British English too, so the source language says which English it is.
         if self.code() == Lang::EN.code() {
             return "English (US)";
         }

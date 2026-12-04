@@ -776,7 +776,7 @@ pub fn toast(app: &mut PdfCraftApp, ctx: &egui::Context) {
                     // Allow natural short labels; wrap longer ones within the viewport,
                     // including the frame's 32 points and 16-point outside margins.
                     ui.set_max_width((screen.width() - 64.0).clamp(1.0, 560.0));
-                    // Lion PDF: Glass notices are drawn in its text colour.
+                    // Runic: Glass notices are drawn in its text colour.
                     let ink = if app.theme_preference == crate::theme::ThemePreference::Glass {
                         t.text
                     } else if t.dark() {
@@ -870,13 +870,13 @@ pub fn progress_notice(app: &PdfCraftApp, ctx: &egui::Context) -> bool {
     cancel
 }
 
-/// The personal build's lion, shared with the window icon and Windows thumbnail badge.
+/// Runic's original mark, shared with the window icon and Windows thumbnail badge.
 pub fn app_icon(ui: &mut egui::Ui, size: f32) -> Response {
     let dark = Tokens::get(ui.ctx()).kind == theme::ThemeKind::Dark;
     ui.add(
-        egui::Image::from_bytes(if dark { "bytes://personal-lion-dark.png" } else { "bytes://personal-lion-light.png" }, crate::app_icon::png(dark))
+        egui::Image::from_bytes(if dark { "bytes://runic-dark.png" } else { "bytes://runic-light.png" }, crate::app_icon::png(dark))
             .fit_to_exact_size(vec2(size, size))
-            .alt_text("Lion PDF application icon"),
+            .alt_text("Runic application icon"),
     )
 }
 

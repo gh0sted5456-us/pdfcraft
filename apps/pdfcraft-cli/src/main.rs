@@ -204,6 +204,6 @@ fn stdout_line(line: std::fmt::Arguments<'_>) -> Result<(), CliError> {
 }
 
 fn version() -> Result<(), CliError> {
-    stdout_line(format_args!("Lion PDF CLI {}", pdfcraft_engine::build_info::version()))?;
+    stdout_line(format_args!("Runic CLI {}", pdfcraft_engine::build_info::version()))?;
     Ok(())
 }

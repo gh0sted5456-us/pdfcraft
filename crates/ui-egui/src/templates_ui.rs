@@ -431,7 +431,7 @@ impl PdfCraftApp {
             Action::Import => {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.ask_one(
-                    crate::pickers::Ask::File(rfd::AsyncFileDialog::new().add_filter("PdfCraft template", &[templates::EXTENSION])),
+                    crate::pickers::Ask::File(rfd::AsyncFileDialog::new().add_filter("Runic template", &[templates::EXTENSION])),
                     None,
                     |app, path| {
                         if let Some(draft) = app.template_gallery.as_mut() {
@@ -513,7 +513,7 @@ impl PdfCraftApp {
                 None => {
                     self.ask_one(
                         crate::pickers::Ask::Save(
-                            rfd::AsyncFileDialog::new().add_filter("PdfCraft template", &[templates::EXTENSION]).set_file_name(&name),
+                            rfd::AsyncFileDialog::new().add_filter("Runic template", &[templates::EXTENSION]).set_file_name(&name),
                         ),
                         None,
                         move |app, path| write(app, path.to_string_lossy().into_owned()),

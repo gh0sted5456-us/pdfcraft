@@ -6509,7 +6509,7 @@ fn a_metadata_edit_keeps_the_regenerated_state() {
 }
 
 #[test]
-#[ignore = "Lion PDF refuses edits a certification does not permit (check_certified_edit)"]
+#[ignore = "Runic refuses edits a certification does not permit (check_certified_edit)"]
 fn a_metadata_edit_that_changes_a_verdict_redraws_it() {
     // A certification that allows no changes: setting the title invalidates the signature, and
     // the page has to say so rather than keep the valid state it drew.
@@ -16288,7 +16288,7 @@ fn inline_conversions_refuse_office_documents_without_running_libreoffice() {
     assert!(s.as_pdf_inline("scan.jpg", &Arc::new(jpeg_bytes())).unwrap().starts_with(b"%PDF-"));
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 /// #2228: Duplicate pages with new field names gives the copy a field of its own. Filling it in
 /// leaves the original alone; the repair log names the rename (and the scripts caveat), the
 /// undo step's label says fields were renamed, and undo takes the copy away again.

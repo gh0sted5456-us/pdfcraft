@@ -446,7 +446,7 @@ pub(crate) fn page_input(
                         let shift = ui.input(|i| i.modifiers.shift);
                         let r = dragged(crate::forms_ui::widget_screen_rect(xf, info, page, w), grab, delta, shift);
                         let shown = user_rect(xf, info, page, r);
-                        // Lion PDF: a no-rotate widget is shown upright; its rectangle is stored as the page has it.
+                        // Runic: a no-rotate widget is shown upright; its rectangle is stored as the page has it.
                         let rect = if w.no_rotate { pdfcraft_render::rect_from_upright(shown, info.pages[page].rotation) } else { shown };
                         view.pending_edit =
                             Some(Edit::SetFieldProps { name, props: Box::new(FieldProps { rect: Some((wi, rect)), ..Default::default() }) });

@@ -266,7 +266,7 @@ pub(super) fn page_tool_input(ui: &mut egui::Ui, view: &mut DocView, frame: &mut
     // Comments, every frame: their own presses, a commenting tool's, and a click elsewhere that
     // leaves them unselected. A press nobody holds that another tool took this frame (Prepare's
     // selection rectangle, added content) is not also a commenting tool's, as before.
-    // Lion PDF: Group select takes every press on its page; a locked page takes none.
+    // Runic: Group select takes every press on its page; a locked page takes none.
     let on_group = tool == QuickTool::GroupSelect && (frame.env.page_locked || crate::group_select::page_input(ui, &pcx, doc, view));
     let taken = on_group || on_objects || on_edit_text || on_link || on_content || boxing || on_field;
     let on_comment = comments::page_input(ui, resp, &pcx, press, taken, view);
@@ -1116,7 +1116,7 @@ pub(super) fn page_overlays(ui: &mut egui::Ui, view: &mut DocView, frame: &mut P
     // enter document streams, exports or either print path. Their tips show where the comments'
     // do (`comments::tips_shown`).
     let tips = comments::tips_shown(tool, view);
-    // Lion PDF: Preferences can turn them off, leaving the signer's artwork uncovered (#4221).
+    // Runic: Preferences can turn them off, leaving the signer's artwork uncovered (#4221).
     let badges = if frame.env.show_signature_badges { signature_badges(&doc.signatures, i) } else { Vec::new() };
     for badge in badges {
         let [x0, y0, x1, y1] = badge.rect;
@@ -1149,7 +1149,7 @@ fn paint_field_highlights(painter: &egui::Painter, xf: &PageXform, info: &DocInf
     for field in form.iter().filter(|f| f.kind != pdfcraft_engine::FormFieldKind::PushButton) {
         let required = field.has(pdfcraft_engine::field_flags::REQUIRED);
         for widget in field.widgets.iter().filter(|widget| widget.page == Some(page) && !widget.hidden && !widget.read_only) {
-            // Lion PDF: a no-rotate widget stays upright on a rotated page.
+            // Runic: a no-rotate widget stays upright on a rotated page.
             let screen_rect = crate::forms_ui::widget_screen_rect(xf, info, page, widget);
             let tint = Color32::from_rgba_unmultiplied(0x6E, 0x8E, 0xF5, 48);
             let (width, color) = if required { (2.0, Color32::from_rgb(0xE3, 0x22, 0x22)) } else { (1.0, Color32::from_rgb(0x6E, 0x8E, 0xF5)) };

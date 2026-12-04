@@ -416,7 +416,7 @@ fn retype_script(h: &mut Harness<'static, PdfCraftApp>, text: &str) {
 
 /// Pastes `text` into the script box where its cursor is.
 fn paste_script(h: &mut Harness<'static, PdfCraftApp>, text: &str) {
-    // Lion PDF: the dialog body scrolls; bring the box into view first.
+    // Runic: the dialog body scrolls; bring the box into view first.
     h.get_by_role(Role::MultilineTextInput).scroll_to_me();
     h.run_steps(2);
     h.get_by_role(Role::MultilineTextInput).click();
@@ -2106,7 +2106,7 @@ fn delete_and_escape_under_a_dialog_leave_the_selected_field() {
     }
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn no_rotate_widgets_fill_select_move_resize_and_nudge_where_drawn() {
     for rotation in [0, 90, 180, 270] {

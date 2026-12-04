@@ -5,7 +5,7 @@ pub(crate) enum Action {
     /// Close a tab, by its view key (`DocView::view_key`: split view can show one document in two
     /// tabs).
     Close(u64),
-    /// Lion PDF: move a tab to a window of its own.
+    /// Runic: move a tab to a window of its own.
     Detach(DocId),
     Reopen,
     Reveal(DocId),

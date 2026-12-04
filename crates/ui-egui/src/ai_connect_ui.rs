@@ -1,7 +1,7 @@
-//! Lion PDF: Help ▸ Connect AI assistants…, the settings that let an AI client (Claude Desktop,
-//! Claude Code, Cursor…) create and edit PDFs through Lion PDF's MCP server.
+//! Runic: Help ▸ Connect AI assistants…, the settings that let an AI client (Claude Desktop,
+//! Claude Code, Cursor…) create and edit PDFs through Runic's MCP server.
 //!
-//! The dialog only shows text to copy. Lion PDF never starts the server or edits a client's
+//! The dialog only shows text to copy. Runic never starts the server or edits a client's
 //! settings (AGENTS.md §3): the client starts `pdfcraft-cli mcp` itself once the person adds them.
 //! `pdfcraft-cli mcp-setup` prints the same settings.
 
@@ -48,7 +48,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &theme::Tokens) 
     let mut choose = false;
     widgets::dialog_scroll(ui, "ai-connect-body", |ui| {
         ui.label(tl!(
-            "An AI assistant such as Claude can create, fill in, edit and save PDFs with Lion PDF. Add the settings below to your AI app: it then runs Lion PDF's command-line tool itself. Lion PDF starts nothing and changes no other app's settings."
+            "An AI assistant such as Claude can create, fill in, edit and save PDFs with Runic. Add the settings below to your AI app: it then runs Runic's command-line tool itself. Runic starts nothing and changes no other app's settings."
         ));
         ui.add_space(10.0);
         let Some(connection) = app.ai_connection() else {
@@ -65,7 +65,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &theme::Tokens) 
             ui.add_space(6.0);
             ui.colored_label(
                 ui.visuals().error_fg_color,
-                tl!("pdfcraft-cli isn't next to Lion PDF. Install Lion PDF with its installer, or change \"command\" to where pdfcraft-cli is."),
+                tl!("pdfcraft-cli isn't next to Runic. Install Runic with its installer, or change \"command\" to where pdfcraft-cli is."),
             );
         }
         ui.add_space(12.0);

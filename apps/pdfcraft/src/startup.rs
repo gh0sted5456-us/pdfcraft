@@ -13,9 +13,9 @@ pub(super) struct Arguments {
     pub two_paged: bool,
     pub version: bool,
     pub help: bool,
-    /// Lion PDF: `--resume-update <file>`, after the updater restarted the app (a new window).
+    /// Runic: `--resume-update <file>`, after the updater restarted the app (a new window).
     pub resume_update: Option<String>,
-    /// Lion PDF: `--refresh-thumbnails` (the installer's): refresh Explorer's thumbnails and exit.
+    /// Runic: `--refresh-thumbnails` (the installer's): refresh Explorer's thumbnails and exit.
     pub refresh_thumbnails: bool,
 }
 
@@ -47,7 +47,7 @@ impl Arguments {
                 }
                 "--control" => parsed.control_file = args.next().flatten(),
                 "--create-images" => parsed.create_images = true,
-                // File Explorer's "Combine files in PdfCraft" (#585): the files go to the Combine
+                // File Explorer's "Combine files in Runic" (#585): the files go to the Combine
                 // files tab, of the running PdfCraft when there is one.
                 "--combine" => parsed.combine = true,
                 "--new-window" => parsed.new_window = true,

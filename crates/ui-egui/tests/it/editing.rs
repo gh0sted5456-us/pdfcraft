@@ -3471,7 +3471,7 @@ fn source_font_fixture_with_text(body: &str) -> Vec<u8> {
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic >>".into(),
         "<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 5 0 R >> >> >>".into(),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Oblique >>".into(),
-        "<< /Producer (PdfCraft) >>".into(),
+        "<< /Producer (Runic) >>".into(),
         format!("<< /Length {} >>\nstream\n{body}\nendstream", body.len()),
     ];
     let mut out = b"%PDF-1.7\n".to_vec();
@@ -8160,7 +8160,7 @@ fn a_drag_first_seen_on_the_next_page_lets_the_picked_picture_go() {
 /// With the pointer on the Pages panel, Delete is the panel's: a page goes, though a picture is
 /// selected on the pages.
 #[test]
-#[ignore = "Lion PDF: its docked Pages panel does not take Delete under the pointer yet (follow-up)"]
+#[ignore = "Runic: its docked Pages panel does not take Delete under the pointer yet (follow-up)"]
 fn delete_with_the_pointer_on_the_pages_panel_deletes_a_page() {
     let mut h = picture_pages(false);
     h.state_mut().set_option("panel", "pages").unwrap();

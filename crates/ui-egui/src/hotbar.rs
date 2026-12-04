@@ -211,7 +211,7 @@ fn core_tool_buttons(ui: &mut egui::Ui, app: &mut PdfCraftApp, cell: f32, popup_
     if icons::button(ui, "mouse-pointer-2", cell, app.quick_tool == QuickTool::Select, tl!("Select (V)")).clicked() {
         app.quick_tool = QuickTool::Select;
     }
-    // Lion PDF: Group select, with the count of what it holds.
+    // Runic: Group select, with the count of what it holds.
     let group_count = app.active.and_then(|i| app.views.get(i)).map_or(0, crate::DocView::group_selection_count);
     let group_label = if group_count == 0 {
         tl!("Group select").to_owned()
@@ -659,7 +659,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, area: Rect, page_left: Option<f32>, ui
         let frame = if full_side {
             egui::Frame::NONE.fill(t.glass_toolbar_shade().unwrap_or(t.chrome)).corner_radius(egui::CornerRadius::ZERO).inner_margin(6)
         } else {
-            // Lion PDF: the Glass theme shades the bar like its other toolbars.
+            // Runic: the Glass theme shades the bar like its other toolbars.
             egui::Frame::new()
                 .fill(t.glass_toolbar_shade().unwrap_or(t.card))
                 .stroke(egui::Stroke::new(1.0, t.border))
@@ -1022,7 +1022,7 @@ mod tests {
     /// Dragging the Toolbar size slider with the pointer keeps the picker where it is, in both
     /// directions and in every layout, and the picker takes its recalculated place after release.
     #[test]
-    #[ignore = "Lion PDF: the hotbar picker under Lion's title bar (follow-up)"]
+    #[ignore = "Runic: the hotbar picker under Lion's title bar (follow-up)"]
     fn picker_stays_put_while_resizing_hotbar() {
         for (side, vertical, full_side) in [
             ("top", false, false),
@@ -1065,7 +1065,7 @@ mod tests {
     /// Adjusting the Toolbar size slider with the arrow keys also keeps the picker where it is, until
     /// the slider loses focus.
     #[test]
-    #[ignore = "Lion PDF: the hotbar picker under Lion's title bar (follow-up)"]
+    #[ignore = "Runic: the hotbar picker under Lion's title bar (follow-up)"]
     fn picker_stays_put_while_resizing_hotbar_with_keyboard() {
         for (side, vertical, full_side) in [("top", false, false), ("float", false, false), ("bottom", false, true), ("left", true, false)] {
             let what = format!("{side}, vertical={vertical}, strip={full_side}");

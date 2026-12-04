@@ -1,4 +1,4 @@
-// Lion PDF: certificate security.
+// Runic: certificate security.
 use super::{
     Arc, DocId, Document, EditError, Keys, OpenError, RecoverySnapshot, RenderPool, SaveOptions, Session, SignOptions, StatusCaptions, TrustStore,
     display_bytes, display_config, editor_signatures, guard, render_threads, writable, write_full, write_incremental, xfa_sync_datasets,
@@ -307,7 +307,7 @@ impl Session {
             return;
         }
         let Some(editor) = doc.editor.as_mut() else { return };
-        // Lion PDF: a certificate-protected document's `bytes` are a decrypted copy; its
+        // Runic: a certificate-protected document's `bytes` are a decrypted copy; its
         // signatures cover the file itself. Where that can't be written, the verdicts stay.
         let mut signatures = if crate::certificate_secured(&editor.cos) {
             match crate::working_file(&editor.cos) {

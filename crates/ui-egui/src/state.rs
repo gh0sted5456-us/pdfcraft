@@ -109,7 +109,7 @@ pub enum Dialog {
     Properties(PropsTab),
     About,
     Shortcuts,
-    /// Lion PDF: Help ▸ Connect AI assistants… (MCP settings to copy).
+    /// Runic: Help ▸ Connect AI assistants… (MCP settings to copy).
     ConnectAi,
     Split,
     /// Pages ▸ Number pages… (page labels).
@@ -401,7 +401,7 @@ pub struct PasswordPrompt {
     pub(crate) after_open: Option<pdfcraft_render::RemoteDestination>,
     /// A launch-time display override, applied only after this PDF is unlocked.
     pub(crate) display_override: Option<(canvas::PageLayout, bool)>,
-    /// Lion PDF: the document is encrypted with certificates: the digital ID file chosen to open
+    /// Runic: the document is encrypted with certificates: the digital ID file chosen to open
     /// it (empty until one is), whose password `input` is.
     pub digital_id: Option<String>,
 }

@@ -52,10 +52,10 @@ pub(crate) fn undrawable_message(c: char) -> String {
 pub(crate) fn undrawn_message(n: &pdfcraft_engine::TextNotice) -> String {
     let template = if n.redrawn_elsewhere {
         tl!(
-            "This field's font can't draw “{c}” ({code}), so PdfCraft shows ? in its place. The value is saved, and other PDF viewers redraw the field from it."
+            "This field's font can't draw “{c}” ({code}), so Runic shows ? in its place. The value is saved, and other PDF viewers redraw the field from it."
         )
     } else {
-        tl!("The fonts PdfCraft writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved.")
+        tl!("The fonts Runic writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved.")
     };
     crate::i18n::fmt(template, &[("c", &n.ch.to_string()), ("code", &format!("U+{:04X}", u32::from(n.ch)))])
 }
@@ -109,7 +109,7 @@ pub struct ContentView {
     /// Select the item an add creates (the page's item count before it).
     pub select_added: Option<(usize, usize)>,
     grab: Option<(usize, Grab, Pos2)>,
-    /// Lion PDF: a moving item's drag after snapping to the page's other objects.
+    /// Runic: a moving item's drag after snapping to the page's other objects.
     move_delta: Option<egui::Vec2>,
     /// Where the press nobody holds began, on which page: Add text's click starts its new box there.
     pressed_at: Option<(usize, Pos2)>,
@@ -162,7 +162,7 @@ pub(crate) struct MoveBackground {
     /// raster has whatever the item covers in its box too, which must stay where it is (#4464).
     item_renderer: Option<pdfcraft_render::RenderPool>,
     item: Option<egui::TextureHandle>,
-    /// Lion PDF: the display-space box the item's own raster covers (rendered at its own size).
+    /// Runic: the display-space box the item's own raster covers (rendered at its own size).
     item_bounds: Option<[f64; 4]>,
     tag: Option<u64>,
     /// The item's display-space box when the gesture started.
@@ -307,7 +307,7 @@ impl MoveBackground {
         let map = |p: Pos2| Pos2::new(to.min.x + (p.x - r.min.x) / r.width() * to.width(), to.min.y + (p.y - r.min.y) / r.height() * to.height());
         let mut mesh = egui::Mesh::with_texture(item.id());
         for a in [clipped.left_top(), clipped.right_top(), clipped.right_bottom(), clipped.left_bottom()] {
-            // Lion PDF: an item rasterised on its own covers its bounds, not the whole page.
+            // Runic: an item rasterised on its own covers its bounds, not the whole page.
             let (u, v) = self.item_bounds.map_or_else(
                 || xf.screen_to_norm(a),
                 |[left, bottom, right, top]| {
@@ -443,7 +443,7 @@ pub(crate) fn page_input(cx: PageToolContext<'_>, ccx: ContentCx<'_>, view: &mut
         && gp == page
     {
         consumed = true;
-        // Lion PDF: a moving item snaps to the edges and centres of the page's other objects.
+        // Runic: a moving item snaps to the edges and centres of the page's other objects.
         if grab == Grab::Move
             && let Some((sp, si)) = cv.selected
             && sp == page
@@ -810,7 +810,7 @@ pub(crate) fn editor(ctx: &egui::Context, keys: PageKeys, view: &mut DocView, in
                     .id(input)
                     .show(ui);
                 crate::edit_text_ui::narrow_double_click(ui, input, &t.text, &output);
-                // Lion PDF: misspelled words are underlined, with suggestions on right-click.
+                // Runic: misspelled words are underlined, with suggestions on right-click.
                 crate::spelling_ui::annotate(ui, &mut output, &mut t.text, None);
                 let resp = output.response;
                 if let Some(cursor) = output.cursor_range {

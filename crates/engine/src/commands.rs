@@ -473,10 +473,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("prepress.convert_colors", "Convert colours…", None, None, Modification, "palette"),
     c("prepress.hairlines", "Fix hairlines…", None, None, Modification, "minus"),
     c("help.shortcuts", "Keyboard shortcuts", HELP, None, Nothing, "circle-help"),
-    // Lion PDF: the settings that let an AI assistant use Lion PDF through its MCP server.
+    // Runic: the settings that let an AI assistant use Runic through its MCP server.
     c("help.connect_ai", "Connect AI assistants…", HELP, None, Nothing, "sparkles"),
     c("help.check_updates", "Check for updates…", HELP, None, Nothing, "cloud"),
-    c("help.about", "About Lion PDF", HELP, None, Nothing, "info"),
+    c("help.about", "About Runic", HELP, None, Nothing, "info"),
 ];
 
 pub fn command(id: &str) -> Option<&'static CommandSpec> {

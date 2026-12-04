@@ -52,10 +52,10 @@ pub struct OcrDraft {
     /// Batch: where the searchable copies go (None: ask each time). Remembered from the last
     /// batch's folder pick, so a repeated export into the same place does not re-ask.
     pub output_folder: Option<String>,
-    /// Lion PDF: crop pages to the paper found on them, this many points outside it.
+    /// Runic: crop pages to the paper found on them, this many points outside it.
     pub auto_crop: bool,
     pub crop_margin: f64,
-    /// Lion PDF: read the words (off: correct the pages only).
+    /// Runic: read the words (off: correct the pages only).
     pub recognize: bool,
 }
 
@@ -65,13 +65,13 @@ impl Default for OcrDraft {
             pages: OcrPages::All,
             from: 1,
             to: 1,
-            // Lion PDF: the document language starts as the system's.
+            // Runic: the document language starts as the system's.
             language: pdfcraft_engine::ocr::language_for_locale(sys_locale::get_locale().as_deref()).into(),
             dpi: 300,
             text_pages: false,
             engine: EngineChoice::default(),
             strategy: MergeStrategy::default(),
-            // Lion PDF: orientation and skew are corrected by default, as `OcrSettings` says.
+            // Runic: orientation and skew are corrected by default, as `OcrSettings` says.
             auto_rotate: true,
             deskew: true,
             denoise: false,
@@ -102,7 +102,7 @@ impl OcrDraft {
             binarize: self.binarize,
             output_mode: self.output_mode,
             skip_text_files: self.skip_text_files,
-            // Lion PDF: correcting scans (no recognition) also processes pages that already have text.
+            // Runic: correcting scans (no recognition) also processes pages that already have text.
             skip_text_pages: self.recognize && self.skip_text_pages && !self.text_pages,
             force_ocr: self.force_ocr,
             auto_crop: self.auto_crop,
@@ -247,7 +247,7 @@ pub(crate) fn keep_asking_while_probing(ctx: &egui::Context) {
 }
 
 /// The dialog's height outside its scrolling settings: the title, a notice of up to two lines,
-/// the Cancel / Recognize text row and the modal's own margins (Lion PDF's dialog window, with
+/// the Cancel / Recognize text row and the modal's own margins (Runic's dialog window, with
 /// its title bar, takes 36 pt more).
 const OCR_DIALOG_RESERVE: f32 = 256.0;
 /// The least the settings scroll in, however short the window: small enough that the title and the
@@ -262,7 +262,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
     let d = &mut app.ocr_draft;
     d.to = d.to.clamp(1, pages);
     d.from = d.from.clamp(1, d.to);
-    // Lion PDF: the dialog's own heading, and its correction mode (rotate, deskew and crop scans
+    // Runic: the dialog's own heading, and its correction mode (rotate, deskew and crop scans
     // without adding text, Scan & OCR ▸ Correct scans).
     crate::widgets::dialog_heading(ui, if d.recognize { tl!("Recognize Text") } else { tl!("Scan correction") });
     ui.add_space(8.0);
@@ -313,7 +313,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                     ui.end_row();
                     let label_1 = ui.label(tl!("Engine"));
                     let engine_name = match d.engine {
-                        EngineChoice::Lion => tl!("Lion PDF"),
+                        EngineChoice::Lion => tl!("Runic"),
                         EngineChoice::Auto => tl!("Automatic"),
                         EngineChoice::Ocrs => tl!("Built-in"),
                         EngineChoice::Tesseract => tl!("Tesseract"),
@@ -323,7 +323,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                         .width(220.0)
                         .show_ui(ui, |ui| {
                             let choices: [(EngineChoice, &str); 4] = [
-                                (EngineChoice::Lion, "Lion PDF"),
+                                (EngineChoice::Lion, "Runic"),
                                 (EngineChoice::Auto, "Automatic"),
                                 (EngineChoice::Ocrs, "Built-in"),
                                 (EngineChoice::Tesseract, "Tesseract"),
@@ -401,7 +401,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                 ui.add(crate::widgets::checkbox(&mut d.denoise, tl!("Remove scan speckle")));
                 ui.add(crate::widgets::checkbox(&mut d.binarize, tl!("Black and white (binarize)")));
             });
-            // Lion PDF: scan correction, done by Lion PDF's engine before the words are read.
+            // Runic: scan correction, done by Runic's engine before the words are read.
             group(ui, "Scan correction", &mut |ui| {
                 ui.add(crate::widgets::checkbox(&mut d.auto_rotate, tl!("Automatically rotate sideways and upside-down pages")));
                 ui.add(crate::widgets::checkbox(&mut d.deskew, tl!("Straighten skewed scans")));
@@ -481,7 +481,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
         // notice users know; Tesseract's reasons are catalog keys of their own.
         let text = match d.engine {
             pdfcraft_engine::ocr::EngineChoice::Tesseract => crate::i18n::t(&why).to_string(),
-            _ => tl!("Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them.")
+            _ => tl!("Text recognition isn't installed: its model files are missing. Reinstall Runic, or set PDFCRAFT_MODELS to the folder that holds them.")
                 .to_string(),
         };
         ui.label(egui::RichText::new(text).small().color(t.text_muted));
@@ -537,7 +537,7 @@ impl PdfCraftApp {
     /// background picture) is left alone, and is judged again only when the document changes. It
     /// is one undoable step, "Recognize text", and is not run again for that page after Undo.
     /// Without an engine the page waits for one (see [`Self::await_ocr_models`]).
-    // Lion PDF asks first (`prompt_scan_ocr`); upstream's unasked run is kept for later syncs.
+    // Runic asks first (`prompt_scan_ocr`); upstream's unasked run is kept for later syncs.
     #[allow(dead_code)]
     pub(crate) fn auto_ocr_scanned_page(&mut self) {
         let Some(scan) = self.scan_to_read() else { return };
@@ -1032,7 +1032,7 @@ impl PdfCraftApp {
         }
         let read = found.iter().filter(|p| p.skipped.is_none()).count();
         let skipped = found.len() - read;
-        // Lion PDF: pages its engine corrected (turned, straightened or cropped), and whether
+        // Runic: pages its engine corrected (turned, straightened or cropped), and whether
         // this was Scan & OCR ▸ Correct scans (no recognition).
         let corrected = found.iter().filter(|p| p.skipped.is_none() && p.changed()).count();
         let recognizing = automatic || self.ocr_draft.recognize;
@@ -1171,7 +1171,7 @@ fn recognize_guarded<T>(recognize: impl FnOnce() -> Result<T, String>) -> Result
     pdfcraft_engine::guard(recognize).unwrap_or_else(|panic| Err(failed(&panic)))
 }
 
-// ── Lion PDF: automatic recognition of scans, its preference, and the scan prompt ──
+// ── Runic: automatic recognition of scans, its preference, and the scan prompt ──
 
 pub(crate) fn toggle(ui: &mut egui::Ui, app: &mut PdfCraftApp) {
     let mut enabled = app.auto_ocr;
@@ -1259,7 +1259,7 @@ impl PdfCraftApp {
         self.auto_ocr = enabled;
     }
 
-    /// Lion PDF: Edit on a scanned page asks first ("Scanned text detected": this page or all
+    /// Runic: Edit on a scanned page asks first ("Scanned text detected": this page or all
     /// of them) while the preference is on, rather than reading it unasked. The page is found as
     /// upstream's automatic Edit OCR finds it ([`Self::scan_to_read`]), and asked about once.
     pub(crate) fn prompt_scan_ocr(&mut self) {

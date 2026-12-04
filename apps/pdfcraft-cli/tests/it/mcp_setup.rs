@@ -1,4 +1,4 @@
-//! Lion PDF: `pdfcraft-cli mcp-setup` prints settings that start a working MCP server, confined to
+//! Runic: `pdfcraft-cli mcp-setup` prints settings that start a working MCP server, confined to
 //! the chosen folder, through which an assistant can build and save a PDF.
 #![cfg(feature = "mcp")]
 
@@ -79,7 +79,7 @@ fn printed_settings_start_a_confined_server_that_builds_a_pdf() {
     assert!(out.status.success());
     let replies: Vec<Value> = String::from_utf8(out.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "lion-pdf");
-    assert_eq!(replies[0]["result"]["serverInfo"]["title"], "Lion PDF");
+    assert_eq!(replies[0]["result"]["serverInfo"]["title"], "Runic");
     assert!(replies[0]["result"]["instructions"].as_str().unwrap().contains("To build a new PDF"));
     for reply in &replies[1..4] {
         assert_ne!(reply["result"]["isError"], true, "{reply}");

@@ -108,7 +108,7 @@ impl PdfCraftApp {
         ) {
             return None;
         }
-        // Lion PDF: a .pdfcraft-template opens as a new working copy, read no further than its limit.
+        // Runic: a .pdfcraft-template opens as a new working copy, read no further than its limit.
         if name.to_ascii_lowercase().ends_with(".pdfcraft-template") && bytes.len() > pdfcraft_engine::templates::MAX_BYTES {
             return Some(Err("A template must not exceed 64 MiB".into()));
         }
@@ -168,7 +168,7 @@ impl PdfCraftApp {
 
     /// Create ▸ Blank page: a new untitled document on the system region's paper (#5644).
     pub(crate) fn create_blank(&mut self) {
-        // Lion PDF: the default paper chosen in Preferences (the system region's until then).
+        // Runic: the default paper chosen in Preferences (the system region's until then).
         let created = self.session.create_blank(self.default_paper.width, self.default_paper.height, 1).map_err(|e| e.to_string());
         if let Err(e) = self.open_created_bytes("Untitled.pdf", created) {
             self.notify_fmt("Couldn't create a PDF: {e}", &[("e", &e.to_string())]);

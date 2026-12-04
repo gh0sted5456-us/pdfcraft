@@ -509,7 +509,7 @@ pub fn fix_hairlines(doc: &mut Document, pages: &[usize], h: &Hairlines) -> Resu
         // The page's streams, each rewritten on its own (state carries across them), and the
         // forms they draw. A page with a stream that cannot be read is left alone.
         if let Some(streams) = PageStreams::read(doc, &page.dict) {
-            // Lion PDF: widths are measured in physical points, so a page with a /UserUnit is
+            // Runic: widths are measured in physical points, so a page with a /UserUnit is
             // drawn under its unit's scale.
             let unit = page.user_unit(doc);
             let start = State::new([unit, 0.0, 0.0, unit, 0.0, 0.0], 1.0);

@@ -1,4 +1,4 @@
-//! Lion PDF's public-key (certificate) security, carried as a patch in `vendor/craft-pdf`.
+//! Runic's public-key (certificate) security, carried as a patch in `vendor/craft-pdf`.
 
 use pdfcraft_crypt::{
     Algorithm, Auth, CryptError, PUBSEC_FILTER, PUBSEC_SUBFILTER, PublicKeyEncryption, SecurityHandler, create_public_key, permission_bytes,

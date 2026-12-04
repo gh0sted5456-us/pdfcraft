@@ -11,7 +11,7 @@ pub enum CloseRequest {
     Quit,
     /// File ▸ Close all: like Quit, but the application stays open.
     All,
-    /// Lion PDF: resolve changes without closing tabs until the staged updater can start.
+    /// Runic: resolve changes without closing tabs until the staged updater can start.
     Update,
 }
 
@@ -22,7 +22,7 @@ impl PdfCraftApp {
         if self.hold_close_for_ocr_review(index) {
             return;
         }
-        // Lion PDF: a PDF whose dialogs are minimized keeps its tab until they are dealt with.
+        // Runic: a PDF whose dialogs are minimized keeps its tab until they are dealt with.
         if let Some(doc) = self.views.get(index).map(|v| v.id)
             && self.dialog_shelf.binds(doc)
         {
@@ -243,7 +243,7 @@ impl PdfCraftApp {
             return;
         }
         self.allow_quit = true;
-        // Lion PDF: a window of a native multi-window host closes only itself.
+        // Runic: a window of a native multi-window host closes only itself.
         if self.managed_windows {
             self.window_close_ready = true;
             ctx.request_repaint();

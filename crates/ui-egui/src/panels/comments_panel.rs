@@ -133,7 +133,7 @@ pub(crate) fn show(
     }
     // "Add a comment": a sticky note on the current page, near its top-right corner.
     if allowed {
-        // Lion PDF: spell-checked as it is typed.
+        // Runic: spell-checked as it is typed.
         let mut out = crate::widgets::line(&mut view.comments.add_box)
             .hint_text(tl!("Add a comment"))
             .desired_width(f32::INFINITY)

@@ -30,7 +30,7 @@ pub(crate) struct ObjectSelection {
     /// A paragraph (page, block) to select once the document is at hand: Esc in the inline
     /// editor asks for it, and the next `prepare` selects it.
     select_paragraph: Option<(usize, usize)>,
-    // Lion PDF: the Align/Distribute menu, snapping guides and reshaping a vector path.
+    // Runic: the Align/Distribute menu, snapping guides and reshaping a vector path.
     menu: bool,
     guide_page: Option<usize>,
     guides: [Option<[Pos2; 2]>; 2],
@@ -404,7 +404,7 @@ pub(crate) fn hit(view: &DocView, xf: &PageXform, info: &DocInfo, page: usize, o
         return None;
     }
     let s = &view.objects;
-    // Lion PDF: a point of the only selected path takes the press to reshape it; a selection of
+    // Runic: a point of the only selected path takes the press to reshape it; a selection of
     // lines is held on its lines, not anywhere in the frame around them.
     if s.page == Some(page) && !s.selected.is_empty() && on_selection(s, xf, info, page, p) {
         let icon = if near_point(s, xf, info, page, p).is_some() { egui::CursorIcon::Crosshair } else { egui::CursorIcon::Move };
@@ -420,7 +420,7 @@ fn object_at(xf: &PageXform, info: &DocInfo, page: usize, objects: &[EditableObj
     hit_object(objects, xf, info, page, p).map(|o| o.target)
 }
 
-/// Lion PDF: added content over text over vector paths (on their line) over pictures.
+/// Runic: added content over text over vector paths (on their line) over pictures.
 fn hit_object<'a>(objects: &'a [EditableObject], xf: &PageXform, info: &DocInfo, page: usize, p: Pos2) -> Option<&'a EditableObject> {
     [ObjectKind::Added, ObjectKind::Text]
         .into_iter()
@@ -557,7 +557,7 @@ fn input(s: &mut ObjectSelection, cx: PageToolContext<'_>, press: PagePress, vie
     {
         if let Some(p) = pointer {
             gesture.now = p;
-            // Lion PDF: a moving selection snaps to the edges and centres of the page's other objects.
+            // Runic: a moving selection snaps to the edges and centres of the page's other objects.
             if !gesture.marquee {
                 let moving = s.selected.iter().fold(Rect::NOTHING, |r, o| r.union(screen(xf, info, page, o)));
                 let targets: Vec<_> = s.selected.iter().map(|o| o.target).collect();
@@ -619,7 +619,7 @@ fn input(s: &mut ObjectSelection, cx: PageToolContext<'_>, press: PagePress, vie
     let Some(p) = pointer.filter(|p| xf.rect.contains(*p) && ui.clip_rect().contains(*p) && resp.rect.contains(*p)) else {
         return s.page == Some(page) && !s.selected.is_empty();
     };
-    // Lion PDF: a right-click on objects selects what is under it (unless it is in the
+    // Runic: a right-click on objects selects what is under it (unless it is in the
     // selection) and opens the Align/Distribute menu (`context_menu`).
     if ui.input(|i| i.pointer.secondary_pressed()) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()) {
         // Objects selected together keep their menu; one picture, paragraph or added content
@@ -679,7 +679,7 @@ fn input(s: &mut ObjectSelection, cx: PageToolContext<'_>, press: PagePress, vie
             view.current = page;
             return true;
         }
-        // The selection moves, or (Lion PDF) a point of the only selected path is reshaped.
+        // The selection moves, or (Runic) a point of the only selected path is reshaped.
         PagePress::Mine(Owner::Objects { part: ObjectsPart::Selection }) => {
             if let Some(point) = near_point(s, xf, info, page, p) {
                 s.vertex = Some(VertexDrag { point, start: p, now: p });
@@ -706,7 +706,7 @@ fn input(s: &mut ObjectSelection, cx: PageToolContext<'_>, press: PagePress, vie
         _ => {}
     }
     s.clear();
-    // Lion PDF: a vector path has no tool of its own; a press on its line selects it and drags it.
+    // Runic: a vector path has no tool of its own; a press on its line selects it and drags it.
     if let Some(object) = hit_object(&objects, xf, info, page, p).filter(|o| o.target.kind == ObjectKind::Path)
         && matches!(press, PagePress::Free)
     {
@@ -778,7 +778,7 @@ pub(crate) fn nudge_keys(ctx: &egui::Context, keys: PageKeys, view: &mut DocView
         if v.length() > 0.0 { v / v.length() } else { egui::Vec2::ZERO }
     };
     let delta = unit(egui::vec2(1.0, 0.0)) * step.x + unit(egui::vec2(0.0, 1.0)) * step.y;
-    // Lion PDF: a group of comments and objects moves together.
+    // Runic: a group of comments and objects moves together.
     if group.is_some() {
         match view.group.move_by(doc, [f64::from(delta.x), f64::from(delta.y)]) {
             Ok(edit) => view.pending_edit = Some(edit),

@@ -4985,7 +4985,7 @@ fn combining_some_pages_brings_only_their_bookmarks_and_no_attachments() {
     assert!(attachments(&all));
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 /// #2228: duplicating with new field names makes each copied field one of its own, named after
 /// the first free variant, so filling in the copy leaves the original alone. A second duplicate
 /// takes the next free name, and the copied widget sits on the new page.

@@ -604,7 +604,7 @@ impl PdfCraftApp {
                 self.ocr_draft.recognize = true;
                 self.dialog = Some(Dialog::RecognizeText);
             }
-            // Lion PDF: the Recognize Text dialog in its correction mode.
+            // Runic: the Recognize Text dialog in its correction mode.
             "ocr.correct_scans" => {
                 self.ocr_draft.recognize = false;
                 self.ocr_draft.auto_crop = true;

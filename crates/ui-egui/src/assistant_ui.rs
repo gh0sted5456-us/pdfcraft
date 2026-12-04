@@ -297,7 +297,7 @@ fn browser_mode(d: &Draft) -> bool {
 fn connections(ui: &mut egui::Ui, d: &mut Draft) {
     use pdfcraft_platform::assistant as platform;
     let ctx = ui.ctx().clone();
-    ui.label("Use your own account. PdfCraft includes no shared login or API key.");
+    ui.label("Use your own account. Runic includes no shared login or API key.");
     if d.settings.provider.browser_url().is_some() && d.settings.provider != Provider::CopilotPersonal {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut d.settings.browser, false, "Native connection");
@@ -305,12 +305,12 @@ fn connections(ui: &mut egui::Ui, d: &mut Draft) {
         });
     }
     if browser_mode(d) {
-        ui.label("Sign in yourself inside the official provider website. Its subscription and usage limits apply. The Windows browser uses a separate PdfCraft profile; it does not import your Edge or Chrome login.");
+        ui.label("Sign in yourself inside the official provider website. Its subscription and usage limits apply. The Windows browser uses a separate Runic profile; it does not import your Edge or Chrome login.");
         ui.label("PDF text is shared only by explicit review and copy/paste. No automatic file access. If the provider blocks embedded sign-in, open it in your browser.");
     } else {
         match d.settings.provider {
             Provider::ChatGpt => {
-                ui.label("Eligible users can authorize their own ChatGPT plan. API billing is a separate choice; PdfCraft never switches to it automatically.");
+                ui.label("Eligible users can authorize their own ChatGPT plan. API billing is a separate choice; Runic never switches to it automatically.");
                 if !d.profiles.is_empty() {
                     let selected = d
                         .profiles
@@ -372,7 +372,7 @@ fn connections(ui: &mut egui::Ui, d: &mut Draft) {
                                 if revoked {
                                     "Disconnected this ChatGPT session."
                                 } else {
-                                    "Disconnected locally. Remote revocation was not confirmed; disconnect PdfCraft in ChatGPT settings too."
+                                    "Disconnected locally. Remote revocation was not confirmed; disconnect Runic in ChatGPT settings too."
                                 }
                                 .into(),
                             ))
@@ -385,7 +385,7 @@ fn connections(ui: &mut egui::Ui, d: &mut Draft) {
                 ui.hyperlink_to("Manage ChatGPT app usage and access", "https://chatgpt.com/#settings/Usage");
             }
             Provider::ClaudeSubscription => {
-                ui.label("Uses the official native Claude Code CLI with a separate PdfCraft login for this computer user. Install Claude Code first. Document requests disable tools, MCP, hooks and saved sessions.");
+                ui.label("Uses the official native Claude Code CLI with a separate Runic login for this computer user. Install Claude Code first. Document requests disable tools, MCP, hooks and saved sessions.");
                 ui.horizontal_wrapped(|ui| {
                     if widgets::dialog_button(ui, "Sign in to Claude", widgets::DialogAction::Confirm).clicked() {
                         d.connect(&ctx, |cancel, _| {
@@ -408,7 +408,7 @@ fn connections(ui: &mut egui::Ui, d: &mut Draft) {
                     if widgets::dialog_button(ui, "Disconnect Claude", widgets::DialogAction::Destructive).clicked() {
                         d.connect(&ctx, |cancel, _| {
                             platform::claude_logout(&cancel)?;
-                            Ok(Update::Notice("Disconnected the PdfCraft Claude session.".into()))
+                            Ok(Update::Notice("Disconnected the Runic Claude session.".into()))
                         });
                     }
                     ui.hyperlink_to("Get Claude Code", "https://code.claude.com/docs/en/setup");
@@ -635,7 +635,7 @@ fn native_body(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
         egui::ScrollArea::vertical().id_salt("assistant-connections").max_height(height).auto_shrink([false,false]).show(ui,|ui|{
             ui.add_space(8.0);
             ui.heading("Your AI connections");
-            ui.label("Choose your own subscription or API key. PdfCraft never includes a developer account or switches billing automatically.");
+            ui.label("Choose your own subscription or API key. Runic never includes a developer account or switches billing automatically.");
             ui.add_space(12.0);
             ui.add(widgets::checkbox(&mut d.settings.enabled,"Allow Assistant connections"));
             ui.small("Signing in or checking a connection enables it. PDF sharing has its own separate control.");
@@ -646,7 +646,7 @@ fn native_body(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
                 ui.add_enabled_ui(d.job.is_none(),|ui|connections(ui,d));
             });
             ui.add_space(12.0);
-            ui.label(egui::RichText::new("API keys and native sign-in tokens stay in your operating system's credential store. Browser sessions use separate PdfCraft profiles.").small().color(t.text_muted));
+            ui.label(egui::RichText::new("API keys and native sign-in tokens stay in your operating system's credential store. Browser sessions use separate Runic profiles.").small().color(t.text_muted));
         });
             });
         });
@@ -710,7 +710,7 @@ fn native_body(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
                     #[cfg(not(target_os="windows"))]
                     ui.painter().text(rect.center(),egui::Align2::CENTER_CENTER,"Use Open in external browser on this platform.",egui::FontId::proportional(15.0),t.text_muted);
                 }else{
-                    ui.painter().text(rect.center(),egui::Align2::CENTER_CENTER,"Your subscription, inside PdfCraft\nOpen browser chat to get started.",egui::FontId::proportional(18.0),t.text_muted);
+                    ui.painter().text(rect.center(),egui::Align2::CENTER_CENTER,"Your subscription, inside Runic\nOpen browser chat to get started.",egui::FontId::proportional(18.0),t.text_muted);
                 }
                 #[cfg(target_os="windows")]
                 if let Some(host)=&d.browser_host{ui.small(host.origin());}
@@ -847,7 +847,7 @@ fn context_pane(
     ui.separator();
     ui.add_space(8.0);
     ui.strong("Confidential");
-    ui.small("Saved in the PDF. Blocks PdfCraft's AI sharing for this document or chosen pages.");
+    ui.small("Saved in the PDF. Blocks Runic's AI sharing for this document or chosen pages.");
     if let Some(doc) = doc {
         match doc.confidentiality() {
             Ok(policy) => {

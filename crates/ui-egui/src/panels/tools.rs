@@ -132,7 +132,7 @@ fn tool_row(ui: &mut egui::Ui, t: &Tokens, g: &ToolGroup, is_pinned: bool) -> (e
     let mut pin_clicked = false;
 
     let pin_space = 26.0;
-    // Lion PDF: no milestone hints; a badge is the only chip.
+    // Runic: no milestone hints; a badge is the only chip.
     let badge_or_hint_reserved = match g.badge {
         Some(b) => ui.fonts_mut(|f| f.layout_no_wrap(tl!(b).to_owned(), theme::semibold(9.5), Color32::WHITE).size().x) + 18.0,
         None => 0.0,
@@ -247,7 +247,7 @@ fn tool_detail(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens, g: &'static
                     17.0,
                     if ready { hue(g) } else { t.text_faint },
                 );
-                // Lion PDF: no Ready / milestone chips; the tip says when a tool isn't available.
+                // Runic: no Ready / milestone chips; the tip says when a tool isn't available.
                 let caret = body.right_center() - vec2(12.0, 0.0);
                 let reserved = if item.actions.is_empty() { 8.0 } else { 26.0 };
                 row_label(ui, tl!(item.label), theme::regular(13.0), fg, body.left_center() + vec2(34.0, 0.0), rect.width() - 34.0 - reserved);

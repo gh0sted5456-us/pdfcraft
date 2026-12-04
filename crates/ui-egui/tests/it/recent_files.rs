@@ -45,7 +45,7 @@ fn open(app: &mut PdfCraftApp, name: &str) {
 
 /// Typed the way a person does: click the field, type, Enter.
 fn type_limit(h: &mut Harness<'static, PdfCraftApp>, value: &str) {
-    // Lion PDF: the field is further down the Documents page of Preferences.
+    // Runic: the field is further down the Documents page of Preferences.
     h.get_by_role_and_label(Role::SpinButton, "Recent files to keep").scroll_to_me();
     h.run_steps(3);
     h.get_by_role_and_label(Role::SpinButton, "Recent files to keep").click();
@@ -96,15 +96,15 @@ fn at_zero_opening_a_file_records_nothing() {
 fn at_zero_home_has_no_recent_section() {
     let h = harness(0, &[]);
     assert!(h.query_by_label("Recent").is_none(), "no heading");
-    assert!(h.query_by_label_contains("Files you open in PdfCraft appear here").is_none(), "and no promise of a list");
-    h.get_by_label_contains("PdfCraft works offline");
+    assert!(h.query_by_label_contains("Files you open in Runic appear here").is_none(), "and no promise of a list");
+    h.get_by_label_contains("Runic works offline");
 }
 
 #[test]
 fn above_zero_an_empty_list_still_says_what_it_is_for() {
     let h = harness(1, &[]);
     h.get_by_label("Recent");
-    h.get_by_label_contains("Files you open in PdfCraft appear here");
+    h.get_by_label_contains("Files you open in Runic appear here");
 }
 
 #[test]

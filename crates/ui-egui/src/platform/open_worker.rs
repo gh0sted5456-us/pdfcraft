@@ -205,7 +205,7 @@ fn run(queue: Arc<(Mutex<Queue>, Condvar)>) {
 fn prepare(job: Job) -> ResultKind {
     let bytes = match &job.input {
         Input::Path(path) => {
-            // Lion PDF: a template is read no further than its size limit.
+            // Runic: a template is read no further than its size limit.
             let template = job.name.to_ascii_lowercase().ends_with(".pdfcraft-template");
             let read = if template {
                 use std::io::Read as _;

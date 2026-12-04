@@ -49,9 +49,9 @@
     <string>nb</string>
   </array>
   <key>CFBundleDisplayName</key>
-  <string>Lion PDF</string>
+  <string>Runic</string>
   <key>CFBundleName</key>
-  <string>Lion PDF</string>
+  <string>Runic</string>
   <key>CFBundleExecutable</key>
   <string>PdfCraft</string>
   <key>CFBundleIdentifier</key>

@@ -7768,7 +7768,7 @@ fn page_scripts_are_the_pages_own_then_each_annotations_in_order() {
     assert!(page_scripts(&doc, 1, PageEvent::Open).is_empty(), "no such page");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn tab_order_rejects_bad_page_ranges_without_partial_changes() {
     for invalid in [usize::MAX, 1] {

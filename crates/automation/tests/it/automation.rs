@@ -105,7 +105,7 @@ fn saving_a_pdf_keeps_the_destinations_extended_attributes() {
     use rustix::fs::{XattrFlags, getxattr, setxattr};
     let dir = workdir("save-xattrs");
     let target = dir.join("a.pdf");
-    let tags = b"<plist version=\"1.0\"><array><string>PdfCraft\n6</string></array></plist>";
+    let tags = b"<plist version=\"1.0\"><array><string>Runic\n6</string></array></plist>";
     let binary = b"\0\xffpdfcraft\0";
     let attributes: &[(&str, &[u8])] = &[("com.apple.metadata:_kMDItemUserTags", tags), ("com.pdfcraft.test", binary)];
     for (name, value) in attributes {
@@ -15349,7 +15349,7 @@ fn grouped_existing_thai_body_edits_saves_reopens_and_undo_restores_original_gly
     assert_eq!(ok(&mut a, "content_list", json!({"doc":reopened}))["count"], 0, "editing existing text must not create Add Text objects");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 fn xps_print_fixture() -> Vec<u8> {
     let mut zip = pdfcraft_export::Zip::default();
     let page=br##"<FixedPage xmlns="http://schemas.microsoft.com/xps/2005/06" Width="816" Height="1056"><Canvas><Canvas.RenderTransform><MatrixTransform Matrix="1,0,0,1,0,0"/></Canvas.RenderTransform><Glyphs Fill="#000000" FontUri="/Resources/font.ttf" FontRenderingEmSize="20" OriginX="72" OriginY="96" UnicodeString="Highlight these words"/><Path Data="M96,160L176,160 176,200 96,200Z" Fill="#008080"/></Canvas></FixedPage>"##;

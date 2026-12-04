@@ -351,7 +351,7 @@ impl PdfCraftApp {
     pub fn autosave_now(&mut self) {
         let Some(store) = self.recovery.clone() else { return };
         for snap in self.session.autosave_snapshots() {
-            // Lion PDF: a claim counter keeps two documents opened in the same second (and a
+            // Runic: a claim counter keeps two documents opened in the same second (and a
             // reused id) from sharing a snapshot.
             let key = self
                 .recovery_keys

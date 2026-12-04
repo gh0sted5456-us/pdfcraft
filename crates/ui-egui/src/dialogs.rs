@@ -34,7 +34,7 @@ pub(crate) fn discard_inactive_password_drafts(app: &mut PdfCraftApp) {
     if app.dialog != Some(Dialog::Protect) {
         app.protect_draft = Default::default();
     }
-    // Lion PDF: choosing the pages a signature protects steps out to Organize Pages with the
+    // Runic: choosing the pages a signature protects steps out to Organize Pages with the
     // draft (and its password) kept, and comes back to the dialog.
     if app.dialog != Some(Dialog::Sign) && app.sign_draft.as_ref().is_none_or(|d| d.choosing_pages.is_none()) {
         app.sign_draft = None;
@@ -89,7 +89,7 @@ struct Pending {
     close: bool,
     /// The dialog to switch to, when a widget asked for another one.
     next: Option<Dialog>,
-    // Lion PDF dialogs.
+    // Runic dialogs.
     certificate_now: bool,
     scan_ocr_now: Option<(pdfcraft_engine::DocId, usize, u64, bool)>,
     template_action: crate::templates_ui::Action,
@@ -179,7 +179,7 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
             Dialog::Preferences => (ctx.content_rect().width() - 104.0).clamp(1.0, 760.0),
             _ => 520.0,
         };
-        // Lion PDF: a dialog the user resized keeps that size; otherwise it fits the window.
+        // Runic: a dialog the user resized keeps that size; otherwise it fits the window.
         let width = if crate::dialog_windows::resized(ctx, "dialog") {
             ui.available_width()
         } else {
@@ -226,7 +226,7 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
                     ("Markdown (.md)", "export.markdown"),
                     ("Plain text (.txt)", "export.text"),
                     ("Images (.png / .jpg / .tiff)", "export.image"),
-                    ("Reusable PdfCraft template", "create.save_template"),
+                    ("Reusable Runic template", "create.save_template"),
                 ] {
                     if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(label)).clicked() {
                         req.export_command = Some(command);
@@ -557,7 +557,7 @@ fn dialog_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: &m
             return false;
         }
         Dialog::Preferences => {
-            // Lion PDF's Preferences (Appearance, Glass, renderer, AI connections).
+            // Runic's Preferences (Appearance, Glass, renderer, AI connections).
             let (done, connections) = crate::preferences_ui::body(ui, app, &t);
             req.close = done;
             if connections {
@@ -728,7 +728,7 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
         });
         ui.end_row();
     };
-    // Lion PDF: the body scrolls in short windows so the footer stays in the card.
+    // Runic: the body scrolls in short windows so the footer stays in the card.
     widgets::dialog_scroll(ui, "properties-body", |ui| {
         if tab == PropsTab::SpaceAudit {
             ui.add_space(4.0);
@@ -745,7 +745,7 @@ fn dialog_properties(ui: &mut egui::Ui, app: &mut PdfCraftApp, req: &mut Pending
                             // Subject and Keywords are often a sentence or a list: they wrap and grow
                             // instead of hiding most of the value past the field's edge.
                             let field = if matches!(*k, "Subject" | "Keywords") { widgets::block(v).desired_rows(1) } else { widgets::line(v) };
-                            // Lion PDF: a point short of the edge, so the field's outline stays inside the card.
+                            // Runic: a point short of the edge, so the field's outline stays inside the card.
                             ui.add(field.desired_width((ui.available_width() - 1.0).max(1.0)).background_color(t.field).id_salt(("info", *k)))
                                 .labelled_by(l.id);
                             ui.end_row();
@@ -1681,7 +1681,7 @@ fn dialog_recovery(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
         widgets::dialog_heading(ui, tl!("Recover unsaved documents?"));
     });
     ui.add_space(6.0);
-    ui.label(tl!("PdfCraft didn't shut down normally. These documents had changes that were autosaved:"));
+    ui.label(tl!("Runic didn't shut down normally. These documents had changes that were autosaved:"));
     ui.add_space(8.0);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     egui::Grid::new("recoverable").num_columns(2).spacing([18.0, 6.0]).show(ui, |ui| {
@@ -1753,7 +1753,7 @@ fn dialog_shortcuts(ui: &mut egui::Ui) -> bool {
     ] {
         rows.push((k, v));
     }
-    // Lion PDF: the list fits short windows and leaves room for the footer.
+    // Runic: the list fits short windows and leaves room for the footer.
     let height = (ui.available_height() - 72.0).clamp(16.0, 460.0);
     // A narrow window scrolls the longest rows sideways instead of widening the dialog past its
     // card, which would centre the footer on the wider content.
@@ -1877,7 +1877,7 @@ fn dialog_footer(ui: &mut egui::Ui, app: &mut PdfCraftApp, dialog: Dialog, req: 
     ui.add_space(16.0);
     app.stage_properties();
     let changed = app.properties_changed();
-    // Lion PDF: centered_row keeps the footer one row high (28 pt), so it sits under the content.
+    // Runic: centered_row keeps the footer one row high (28 pt), so it sits under the content.
     crate::widgets::dialog_footer(ui, |ui| {
         if dialog == Dialog::Recovery {
             if widgets::dialog_button(ui, tl!("Recover"), widgets::DialogAction::Confirm).clicked() {
@@ -1962,7 +1962,7 @@ fn finish_dialog(app: &mut PdfCraftApp, dialog: Dialog, modal_closed: bool, req:
     finish_lion(app, dialog, req);
 }
 
-/// Lion PDF's dialogs: certificate protection, blank paper, Export to, templates and scan OCR.
+/// Runic's dialogs: certificate protection, blank paper, Export to, templates and scan OCR.
 fn finish_lion(app: &mut PdfCraftApp, dialog: Dialog, req: &mut Pending) {
     if req.certificate_now {
         app.apply_certificate_draft();
@@ -2320,7 +2320,7 @@ fn finish_edits(app: &mut PdfCraftApp, dialog: Dialog, req: &mut Pending) {
 
 /// Closes (or switches) the dialog, then runs what closing it asked for.
 fn finish_close(app: &mut PdfCraftApp, dialog: Dialog, modal_closed: bool, req: &mut Pending) {
-    // Lion PDF: choosing the pages a signature protects steps out to Organize Pages.
+    // Runic: choosing the pages a signature protects steps out to Organize Pages.
     if dialog == Dialog::Sign && app.sign_draft.as_ref().is_some_and(|d| d.choosing_pages.is_some()) {
         req.close = true;
     }

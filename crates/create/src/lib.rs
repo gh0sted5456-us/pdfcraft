@@ -5,7 +5,7 @@
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString, Stream, serialize};
 
 mod extract;
-// Lion PDF: reusable .pdfcraft-template files and XPS import.
+// Runic: reusable .pdfcraft-template files and XPS import.
 pub mod templates;
 mod text_font;
 mod upright_image;
@@ -85,7 +85,7 @@ impl Pages {
     }
 }
 
-/// Lion PDF: add one page to `doc`'s page tree at once (templates, XPS); see [`Pages`].
+/// Runic: add one page to `doc`'s page tree at once (templates, XPS); see [`Pages`].
 fn add_page(doc: &mut Document, w: f64, h: f64, resources: Dict, content: Option<Vec<u8>>) -> Result<ObjRef, CreateError> {
     let mut tree = Pages::of(doc)?;
     tree.add(doc, w, h, resources, content);
@@ -286,7 +286,7 @@ fn jpx(name: &str, bytes: &[u8]) -> Result<Embedded, CreateError> {
 /// `default_dpi`: the resolution when the file gives none (72; XPS print images, 96).
 fn jpeg(name: &str, bytes: &[u8], default_dpi: f64) -> Result<Embedded, CreateError> {
     let probe = probe_jpeg(bytes).map_err(|e| CreateError::Image(name.into(), e.message()))?;
-    // Lion PDF: the probe reads 72 dpi when the file gives none; XPS images default to 96.
+    // Runic: the probe reads 72 dpi when the file gives none; XPS images default to 96.
     let mut density = None;
     let _ = walk_jpeg_segments(bytes, |marker, _span, seg| {
         if marker == 0xE0 && density.is_none() {
@@ -615,7 +615,7 @@ pub enum SourceKind {
     Text,
     /// A Word, Excel, PowerPoint or OpenDocument file, converted through LibreOffice.
     Office,
-    /// Lion PDF: a `.pdfcraft-template`, opened as a new working copy of its PDF.
+    /// Runic: a `.pdfcraft-template`, opened as a new working copy of its PDF.
     Template,
 }
 
@@ -627,7 +627,7 @@ pub const TEXT_EXTENSIONS: [&str; 2] = ["txt", "text"];
 
 /// File extensions Create converts to PDF itself: [`IMAGE_EXTENSIONS`] and [`TEXT_EXTENSIONS`]
 /// (Office documents go through LibreOffice, [`OFFICE_EXTENSIONS`]).
-/// Lion PDF: and reusable templates.
+/// Runic: and reusable templates.
 pub const CONVERTIBLE: [&str; 14] =
     ["png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp", "jp2", "j2k", "jpx", "pcx", "txt", "text", "pdfcraft-template"];
 
@@ -663,7 +663,7 @@ fn is_image(bytes: &[u8]) -> bool {
 /// Whether `bytes` named `name` is a PDF, an image Create can embed, plain text (a `.txt` or
 /// `.text` file) or an Office document ([`is_office`]). `None` for anything else.
 pub fn source_kind(name: &str, bytes: &[u8]) -> Option<SourceKind> {
-    // Lion PDF: a template is a package (a zip), told by its name before the Office packages.
+    // Runic: a template is a package (a zip), told by its name before the Office packages.
     if name.to_ascii_lowercase().ends_with(".pdfcraft-template") {
         return Some(SourceKind::Template);
     }

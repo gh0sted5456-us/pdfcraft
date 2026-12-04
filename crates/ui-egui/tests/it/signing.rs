@@ -759,7 +759,7 @@ fn windows_store_identity_does_not_ask_for_a_file_password() {
     h.run_steps(3);
     h.get_by_label("Sign as \"Store signer\"");
     assert_eq!(h.query_all_by_label("Digital ID password").count(), 0);
-    h.get_by_label("The key is in the Windows certificate store, which may ask to allow PdfCraft to use it.");
+    h.get_by_label("The key is in the Windows certificate store, which may ask to allow Runic to use it.");
     crate::support::outside_menus(&h, "Sign").click();
     h.run_steps(3);
     assert_eq!(h.state().dialog, Some(Dialog::Sign));
@@ -916,7 +916,7 @@ fn signing_preserves_destination_opening_attributes() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 /// #4221: the validation outline and mark drawn over a signed signature widget can be turned off
 /// in Preferences (or `--signature-badges false`), leaving the signer's own appearance uncovered;
 /// the signature stays valid and the setting is kept.
@@ -1014,9 +1014,9 @@ fn signing_confirmation_selects_page_protection_and_preserves_it_after_signing()
     h.run_steps(6);
     h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "After signing").click();
     h.run_steps(6);
-    h.get_by_label("Protect selected pages (PdfCraft)").scroll_to_me();
+    h.get_by_label("Protect selected pages (Runic)").scroll_to_me();
     h.run_steps(4);
-    h.get_by_label("Protect selected pages (PdfCraft)").click();
+    h.get_by_label("Protect selected pages (Runic)").click();
     h.run_steps(4);
     let page = h.get_by_label("Choose pages in Organize Pages…").rect();
     let reason = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Reason").rect();

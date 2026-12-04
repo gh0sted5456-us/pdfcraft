@@ -130,7 +130,7 @@ pub(crate) fn title(dialog: Dialog) -> String {
         SaveTemplate => "Export template",
         NewPaper => "New PDF",
         ExportTo => "Export to",
-        About => "About Lion PDF",
+        About => "About Runic",
         Shortcuts => "Keyboard shortcuts",
         ConnectAi => "Connect AI assistants",
         Sign => "Digital signature",
@@ -712,7 +712,7 @@ pub(crate) fn taskbar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         egui::Frame::new().fill(t.glass_toolbar_shade().unwrap_or(t.panel)).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let logo = widgets::app_icon(ui, 24.0).on_hover_text(crate::APP_NAME);
-                logo.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Lion PDF taskbar"));
+                logo.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Runic taskbar"));
                 let width = (ui.available_width() - 34.0).max(1.0);
                 egui::ScrollArea::horizontal().id_salt("dialog-taskbar-items").max_width(width).auto_shrink([false, true]).show(ui, |ui| {
                     ui.horizontal(|ui| {

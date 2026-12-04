@@ -2,7 +2,7 @@ use super::{
     Appearance, AppearanceLabels, Color32, CornerRadius, KEY_ALGORITHMS, NewIdDraft, PdfCraftApp, Rect, SavedSig, SignGraphic, SignStep,
     StatusCaptions, Stroke, Tokens, icons, sign, theme, vec2, widgets,
 };
-// Lion PDF: signature background and page protection.
+// Runic: signature background and page protection.
 use super::{GraphicPreview, SignBackground, SignDraft, SignProtection};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::file_filter::AddFilterAnyCase as _;
@@ -366,7 +366,7 @@ fn preview(
         match background {
             SignBackground::Lion => {
                 let size = vec2(area.width().min(area.height()), area.width().min(area.height()));
-                let image = egui::Image::from_bytes("bytes://signature-lion.png", crate::app_icon::png(false)).tint(Color32::from_white_alpha(31));
+                let image = egui::Image::from_bytes("bytes://signature-runic.png", crate::app_icon::png(false)).tint(Color32::from_white_alpha(31));
                 image.paint_at(ui, Rect::from_center_size(area.center(), size));
             }
             SignBackground::Image(image) => {
@@ -459,7 +459,7 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
             ui.separator();
             ui.horizontal_wrapped(|ui| {
                 ui.label("Background behind details");
-                widgets::radio_value(ui, &mut d.background, SignBackground::Lion, "PdfCraft lion");
+                widgets::radio_value(ui, &mut d.background, SignBackground::Lion, "Runic mark");
                 widgets::radio_value(ui, &mut d.background, SignBackground::None, tl!("None"));
             });
             #[cfg(not(target_arch = "wasm32"))]
@@ -507,16 +507,16 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
             if matches!(d.protection, SignProtection::ExistingPages | SignProtection::SignedPage | SignProtection::SelectedPages) {
                 ui.label("");
                 ui.add_sized(
-                [360.0, 44.0],
-                egui::Label::new(
-                    egui::RichText::new(
-                        "Page protection is enforced by PdfCraft. Other PDF readers may ignore it. Added pages are not covered by this signature.",
+                    [360.0, 44.0],
+                    egui::Label::new(
+                        egui::RichText::new(
+                            "Page protection is enforced by Runic. Other PDF readers may ignore it. Added pages are not covered by this signature.",
+                        )
+                        .small()
+                        .color(t.text_muted),
                     )
-                    .small()
-                    .color(t.text_muted),
-                )
-                .wrap(),
-            );
+                    .wrap(),
+                );
                 ui.end_row();
             }
             if d.protection == SignProtection::SelectedPages {
@@ -539,9 +539,9 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
                 ui.label("");
                 ui.label(
                     egui::RichText::new(if entry.path.starts_with("windows:") {
-                        tl!("The key is in the Windows certificate store, which may ask to allow PdfCraft to use it.")
+                        tl!("The key is in the Windows certificate store, which may ask to allow Runic to use it.")
                     } else {
-                        tl!("The key is in the macOS Keychain, which may ask to allow PdfCraft to use it.")
+                        tl!("The key is in the macOS Keychain, which may ask to allow Runic to use it.")
                     })
                     .small()
                     .color(t.text_muted),

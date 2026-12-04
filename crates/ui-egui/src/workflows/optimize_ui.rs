@@ -307,7 +307,7 @@ pub(crate) fn body(ui: &mut egui::Ui, d: &mut OptimizeDraft, t: &Tokens) -> (boo
     });
     ui.add_space(12.0);
     let (mut ok, mut cancel) = (false, false);
-    // Lion PDF: Audit joins the centred action group.
+    // Runic: Audit joins the centred action group.
     widgets::dialog_footer(ui, |ui| {
         if widgets::dialog_button(ui, tl!("OK"), widgets::DialogAction::Confirm).clicked() {
             ok = true;

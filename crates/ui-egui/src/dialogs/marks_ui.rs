@@ -482,7 +482,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens, kind: M
     };
     widgets::dialog_heading(ui, &title);
     ui.add_space(8.0);
-    // Lion PDF: the body scrolls in a short window; the buttons stay below it.
+    // Runic: the body scrolls in a short window; the buttons stay below it.
     let undrawable = widgets::dialog_scroll(ui, "marks-body", |ui| {
         match kind {
             MarkKind::HeaderFooter => {

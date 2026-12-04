@@ -44,7 +44,7 @@ impl PdfCraftApp {
         let mark = if dirty { " •" } else { "" };
         let titled = |name: Option<String>| {
             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
-                // Lion PDF: the name alone (and •), or the app's own name.
+                // Runic: the name alone (and •), or the app's own name.
                 .map_or_else(|| crate::APP_NAME.to_owned(), |name| format!("{name}{mark}"))
         };
         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
@@ -633,7 +633,7 @@ impl eframe::App for PdfCraftApp {
         self.end_ui();
     }
 
-    /// Lion PDF: Glass paints its own surface behind the window.
+    /// Runic: Glass paints its own surface behind the window.
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         if self.theme_preference == ThemePreference::Glass {
             self.glass.surface().to_normalized_gamma_f32()
@@ -644,7 +644,7 @@ impl eframe::App for PdfCraftApp {
 }
 
 impl PdfCraftApp {
-    /// Lion PDF: Windows draws the native title bar and border in the theme's colours.
+    /// Runic: Windows draws the native title bar and border in the theme's colours.
     #[cfg(target_os = "windows")]
     fn sync_native_frame_colours(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         if ctx.viewport_id() != egui::ViewportId::ROOT || self.native_frame_theme == Some(self.theme) {

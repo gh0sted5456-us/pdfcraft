@@ -1,4 +1,4 @@
-//! Lion PDF keeps its own interface without upstream community promotion.
+//! Runic keeps its own interface without upstream community promotion.
 
 use egui_kittest::{Harness, kittest::Queryable};
 use pdfcraft_ui_egui::{Dialog, PdfCraftApp};
@@ -34,9 +34,9 @@ fn no_promotion(h: &Harness<'static, PdfCraftApp>) {
 #[test]
 fn home_keeps_tools_without_upstream_promotion_even_with_old_settings() {
     let h = harness(|app| app.restore(r#"{"show_community":true}"#));
-    h.get_by_label("Welcome to Lion PDF");
+    h.get_by_label("Welcome to Runic");
     h.get_by_label("Recommended tools");
-    h.get_by_label("Lion PDF works offline. No telemetry, no account, and no cloud processing unless you add a provider.");
+    h.get_by_label("Runic works offline. No telemetry, no account, and no cloud processing unless you add a provider.");
     h.get_by_label("Open file");
     no_promotion(&h);
     assert!(!h.state().persist().contains("show_community"));
@@ -58,7 +58,7 @@ fn removed_help_commands_cannot_open_upstream_pages() {
 #[test]
 fn about_shows_lion_identity_without_upstream_promotion() {
     let h = harness(|app| app.dialog = Some(Dialog::About));
-    h.get_by_label("Lion PDF application icon");
+    h.get_by_label("Runic application icon");
     h.get_by_label("Personal build by @gh0sted5456-us");
     no_promotion(&h);
 }
@@ -73,7 +73,7 @@ fn about_brand_and_owner_remain_centered_at_normal_and_narrow_widths() {
             app
         });
         h.run_steps(8);
-        for label in ["Lion PDF", "Personal build by @gh0sted5456-us"] {
+        for label in ["Runic", "Personal build by @gh0sted5456-us"] {
             assert!((h.get_by_label(label).rect().center().x - width / 2.0).abs() < 1.5, "{label} is off center at {width}");
         }
         no_promotion(&h);

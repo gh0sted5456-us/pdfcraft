@@ -34,7 +34,7 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
 #[test]
 fn home_shows_welcome_and_tools() {
     let h = harness(|_| {});
-    h.get_by_label_contains("Welcome to Lion PDF");
+    h.get_by_label_contains("Welcome to Runic");
     assert!(h.query_all_by_label("Organize pages").count() >= 2, "tool list + home card");
     h.get_by_label("Open file");
 }
@@ -111,7 +111,7 @@ fn home_removes_one_recent_file_or_clears_them_all() {
     h.get_by_label("Clear Recent Files").click();
     h.run_steps(2);
     assert!(h.state().recent.is_empty(), "Clear empties the list");
-    h.get_by_label_contains("Files you open in PdfCraft appear here");
+    h.get_by_label_contains("Files you open in Runic appear here");
     assert!(h.query_by_label("Clear Recent Files").is_none(), "and goes away with nothing left to clear");
 }
 
@@ -238,7 +238,7 @@ fn another_tab_coming_forward_puts_the_expanded_all_tools_away() {
     h.state_mut().set_option("home", "").unwrap();
     h.run_steps(3);
     assert!(!h.state().all_tools_full);
-    h.get_by_label_contains("Welcome to Lion PDF");
+    h.get_by_label_contains("Welcome to Runic");
     // Another document's tab.
     let mut h = harness(|app| {
         app.open_bytes("one.pdf", None, FIXTURE.to_vec()).expect("fixture opens");
@@ -258,7 +258,7 @@ fn going_home_with_no_document_puts_the_expanded_all_tools_away() {
     h.state_mut().set_option("home", "").unwrap();
     h.run_steps(3);
     assert!(!h.state().all_tools_full);
-    h.get_by_label_contains("Welcome to Lion PDF");
+    h.get_by_label_contains("Welcome to Runic");
 }
 
 #[test]
@@ -347,7 +347,7 @@ fn closed_right_panel_stays_closed_for_a_document_asking_for_its_outline() {
 }
 
 #[test]
-#[ignore = "Lion PDF: the tools and rail sides follow Lion's docking, not upstream's rail preference"]
+#[ignore = "Runic: the tools and rail sides follow Lion's docking, not upstream's rail preference"]
 fn navigation_rail_toggles_between_right_and_left_and_persists() {
     use pdfcraft_ui_egui::Dialog;
 
@@ -1415,7 +1415,7 @@ fn files_and_quit_from_the_operating_system() {
     assert!(closing);
 }
 
-/// #585: File Explorer's "Combine files in PdfCraft" starts one launch per selected file, and the
+/// #585: File Explorer's "Combine files in Runic" starts one launch per selected file, and the
 /// running PdfCraft collects them (an `OsEvent::Combine` each) into its Combine files tab.
 #[test]
 fn files_to_combine_from_the_operating_system() {
@@ -1758,7 +1758,7 @@ fn closing_the_last_active_tab_selects_the_previous_one_then_home() {
         assert!(app.session.get(ids[removed]).is_none());
     }
     assert_eq!(h.state().active, None);
-    h.get_by_label_contains("Welcome to Lion PDF");
+    h.get_by_label_contains("Welcome to Runic");
 }
 
 #[test]

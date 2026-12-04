@@ -232,7 +232,7 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                                 }
                             }
                             crate::window_drop::tabs(ui, full, &slots);
-                            // Lion PDF: over a page area, split view takes the tab (`tab_drag`); dragged
+                            // Runic: over a page area, split view takes the tab (`tab_drag`); dragged
                             // anywhere else out of the strip it tears off into a window of its own.
                             let busy = close.is_some() || action.is_some();
                             let split_target = dragged.is_some()
@@ -435,7 +435,7 @@ fn appearance_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
 fn tab_menu(app: &PdfCraftApp, ui: &mut egui::Ui, index: usize, action: &mut Option<Action>) {
     let Some(view) = app.views.get(index) else { return };
     let (tab, id) = (view.view_key(), view.id);
-    // Lion PDF: a tab can move to a window of its own.
+    // Runic: a tab can move to a window of its own.
     if ui.add_enabled(app.can_detach_tab(id), egui::Button::new(tl!("Move Tab to New Window"))).clicked() {
         *action = Some(Action::Detach(id));
         ui.close();
@@ -768,7 +768,7 @@ fn tab(ui: &mut egui::Ui, spec: TabSpec<'_>, close: &mut Option<usize>) -> egui:
     theme::hand(resp).on_hover_text(if dirty { crate::i18n::fmt(tl!("{name} — unsaved changes"), &[("name", &shown)]) } else { shown })
 }
 
-/// Lion PDF: the least the mode bar's right side takes: Save, Undo and Redo, their gaps and spacers.
+/// Runic: the least the mode bar's right side takes: Save, Undo and Redo, their gaps and spacers.
 const MODE_BAR_NARROWEST: f32 = 3.0 * 32.0 + 3.0 * 4.0 + 4.0 + 8.0;
 /// Narrowest search field the mode bar shows; below it the field becomes an icon button.
 const MODE_BAR_SEARCH_MIN: f32 = 140.0;
@@ -799,7 +799,7 @@ pub fn mode_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 // What the right side needs (three 32 px buttons, gaps) and the least search box worth showing.
                 let avail = ui.available_width();
                 let tabs_w: f32 = modes.iter().map(|(_, l)| widgets::mode_tab_width(ui, tl!(*l))).sum::<f32>() + 2.0 * (modes.len() as f32 - 1.0);
-                // Lion PDF: the tabs stay in the bar while Save, Undo and Redo fit beside them (Print,
+                // Runic: the tabs stay in the bar while Save, Undo and Redo fit beside them (Print,
                 // Properties and the search give way first, as in Lion's mode bar).
                 let inline_tabs = avail >= tabs_w + MODE_BAR_NARROWEST;
                 if inline_tabs {
@@ -862,7 +862,7 @@ pub fn mode_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         }
                     }
                     ui.add_space(8.0);
-                    // Lion PDF: the search takes what the buttons leave, down to an icon, then
+                    // Runic: the search takes what the buttons leave, down to an icon, then
                     // gives way (the command search keeps its shortcut).
                     let search_w = (ui.available_width() - 8.0).clamp(0.0, 260.0);
                     let opened = if search_w >= MODE_BAR_SEARCH_MIN {

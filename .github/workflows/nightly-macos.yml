@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   gate:
-    # Lion PDF: macOS minutes are upstream's; the fork does not run this.
+    # Runic: macOS minutes are upstream's; the fork does not run this.
     if: github.repository == 'storytold/pdfcraft'
     # Tracks @main so suite-wide CI fixes reach every app without a PR in each repository.
     uses: storytold/craft-common-actions/.github/workflows/gate.yml@59d1ecc4ea15ab59f8d60d38b147d5016c1f1385

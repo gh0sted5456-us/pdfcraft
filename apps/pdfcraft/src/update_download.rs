@@ -106,16 +106,16 @@ pub fn download(asset: Installer, progress: Arc<AtomicU64>) -> Result<PathBuf, S
 pub fn install(asset: Installer, path: PathBuf, session: pdfcraft_ui_egui::last_session::LastSession) -> Result<(), String> {
     let expected_dir = super::settings_dir().ok_or("No update folder")?.join("updates");
     if path.parent() != Some(expected_dir.as_path()) || path.file_name().and_then(|s| s.to_str()) != Some("PdfCraft-update.exe") {
-        return Err("Installer is not in PdfCraft's update folder".into());
+        return Err("Installer is not in Runic's update folder".into());
     }
     #[cfg(windows)]
     {
         let mut processes = winsafe::HPROCESSLIST::CreateToolhelp32Snapshot(winsafe::co::TH32CS::SNAPPROCESS, None)
-            .map_err(|e| format!("Could not check other PdfCraft windows: {e}"))?;
+            .map_err(|e| format!("Could not check other Runic windows: {e}"))?;
         for process in processes.iter_processes() {
-            let process = process.map_err(|e| format!("Could not check other PdfCraft windows: {e}"))?;
+            let process = process.map_err(|e| format!("Could not check other Runic windows: {e}"))?;
             if other_instance(process.th32ProcessID, &process.szExeFile(), std::process::id()) {
-                return Err("Close the other PdfCraft instance before installing this update.".into());
+                return Err("Close the other Runic instance before installing this update.".into());
             }
         }
     }
@@ -125,7 +125,7 @@ pub fn install(asset: Installer, path: PathBuf, session: pdfcraft_ui_egui::last_
         if pdfcraft_ui_egui::portable::current().dir.is_some() {
             return Err("Portable builds need the portable ZIP from the release page; an MSI cannot update the portable folder.".into());
         }
-        let application = std::env::current_exe().map_err(|e| format!("Could not locate Lion PDF: {e}"))?;
+        let application = std::env::current_exe().map_err(|e| format!("Could not locate Runic: {e}"))?;
         let mut resume = tempfile::Builder::new()
             .prefix("resume-")
             .suffix(".json")

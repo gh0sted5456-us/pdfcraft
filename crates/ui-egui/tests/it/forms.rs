@@ -2620,7 +2620,7 @@ fn a_pointer_resting_on_a_list_the_keys_scroll_keeps_the_highlight_on_the_keys()
     assert_eq!(value(&h, "country"), ["2900"], "the item End went to, not the one under the pointer");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 /// #2228: Pages ▸ Duplicate pages with new field names gives every field on the copied page a
 /// name of its own (Name becomes Name-1), so the copy is filled in on its own. Plain Duplicate
 /// pages still keeps the names. Both are one undo step.

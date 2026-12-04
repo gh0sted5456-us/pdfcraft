@@ -1455,14 +1455,14 @@ struct PageEnv<'a> {
     navigation_enabled: bool,
     paper: Color32,
     show_page_edge_shadows: bool,
-    /// Lion PDF: Preferences ▸ Show validation marks over signed signatures.
+    /// Runic: Preferences ▸ Show validation marks over signed signatures.
     show_signature_badges: bool,
-    /// Lion PDF: pages the signer protected (`Document::protected_pages`): nothing on them is
+    /// Runic: pages the signer protected (`Document::protected_pages`): nothing on them is
     /// edited, commented or filled.
     locked_pages: &'a [usize],
-    /// Lion PDF: set per page while it is drawn, from `locked_pages`.
+    /// Runic: set per page while it is drawn, from `locked_pages`.
     page_locked: bool,
-    /// Lion PDF: Group select takes the page's own objects too (Edit a PDF).
+    /// Runic: Group select takes the page's own objects too (Edit a PDF).
     group_originals: bool,
     ppp: f32,
     precise_scroll: Vec2,
@@ -1842,7 +1842,7 @@ fn draw_page(ui: &mut egui::Ui, view: &mut DocView, frame: &mut PageFrame<'_>, i
         frame.current = i;
     }
     let xf = PageXform { rect: r, rot: view.rotation, pw: info.pages[i].width.max(1.0), ph: info.pages[i].height.max(1.0) };
-    // Lion PDF: a page the signer protected is shown, never changed.
+    // Runic: a page the signer protected is shown, never changed.
     let unlocked = frame.env;
     if frame.env.locked_pages.contains(&i) {
         frame.env.page_locked = true;
@@ -2181,7 +2181,7 @@ fn draw_pages(
     let row_on_screen =
         shown_row(view, env.rects).iter().filter_map(|&i| env.rects.get(i)).map(|r| r.translate(origin.to_vec2())).reduce(Rect::union);
     let presenting = view.presentation.is_some();
-    // Lion PDF: a right-click on a signed signature offers Remove signature….
+    // Runic: a right-click on a signed signature offers Remove signature….
     if resp.secondary_clicked() {
         view.sign.context = resp.interact_pointer_pos().and_then(|at| signed_field_under(view, doc, form, info, at));
     }
@@ -2193,7 +2193,7 @@ fn draw_pages(
             }
             ui.separator();
         }
-        // Lion PDF: Edit text's objects selected together: Align, Distribute.
+        // Runic: Edit text's objects selected together: Align, Distribute.
         if tool == QuickTool::EditText && crate::object_ui::context_menu(ui, doc, view, can_modify) {
             return;
         }
@@ -3066,7 +3066,7 @@ fn finish_sign_requests(app: &mut PdfCraftApp, index: usize, mut tool: QuickTool
     if let Some(done) = app.views[index].marquee_done.take() {
         app.finish_marquee(index, done);
     }
-    // Lion PDF: Remove signature… from the page's menu.
+    // Runic: Remove signature… from the page's menu.
     if let Some(field) = app.views[index].sign.clear.take() {
         app.start_remove_own_signature(&field);
     }
@@ -3107,7 +3107,7 @@ fn finish_sign_requests(app: &mut PdfCraftApp, index: usize, mut tool: QuickTool
     tool
 }
 
-/// Lion PDF: the signed signature field under `at`, by its validated appearance or its form widget.
+/// Runic: the signed signature field under `at`, by its validated appearance or its form widget.
 fn signed_field_under(
     view: &DocView,
     doc: &pdfcraft_engine::Document,
@@ -3582,7 +3582,7 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
         view.prepare.selected = None;
     }
     view.objects.prepare(doc, tool == QuickTool::EditText && can_modify || tool == QuickTool::GroupSelect && group_originals, ui.ctx(), keys);
-    // Lion PDF: Group select has its own selection; every other one lets go.
+    // Runic: Group select has its own selection; every other one lets go.
     if tool == QuickTool::GroupSelect {
         view.objects.clear();
         view.image_selection = None;
@@ -3751,7 +3751,7 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     // One crop, then back to selecting (as Acrobat does).
     let cropped = view.pending_edit.as_ref().is_some_and(|e| matches!(e, pdfcraft_engine::Edit::SetPageBox { .. }));
     let mut tool = app.quick_tool;
-    // Lion PDF: Group select's keys, and why it refused a change.
+    // Runic: Group select's keys, and why it refused a change.
     if tool == QuickTool::GroupSelect {
         crate::group_select::keys(ui.ctx(), view);
     }

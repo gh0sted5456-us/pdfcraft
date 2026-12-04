@@ -199,7 +199,7 @@ pub(crate) fn body(
     labels: &[String],
     thumb: &mut dyn FnMut(usize) -> Option<egui::TextureId>,
 ) -> (bool, bool) {
-    // Lion PDF: a narrow window stacks the settings above the preview.
+    // Runic: a narrow window stacks the settings above the preview.
     let width = ui.available_width().min(820.0);
     ui.set_width(width);
     widgets::dialog_heading(ui, tl!("Print"));
@@ -210,7 +210,7 @@ pub(crate) fn body(
     let too_much_creep = d.handling == Handling::Booklet && d.creep > 0.0 && matches!(laid, Some(Err(_)));
     let sheets = laid.and_then(Result::ok).unwrap_or_default();
     d.sheet = d.sheet.min(sheets.len().saturating_sub(1));
-    // Lion PDF: the settings and preview scroll inside the dialog window (#4252, #5317), so on a
+    // Runic: the settings and preview scroll inside the dialog window (#4252, #5317), so on a
     // short screen, or with the driver's Properties… panel expanded, Print and Cancel stay in view.
     widgets::dialog_scroll(ui, "print-body", |ui| {
         let layout = if width >= 800.0 { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::top_down(egui::Align::Min) };

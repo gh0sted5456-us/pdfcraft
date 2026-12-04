@@ -378,7 +378,7 @@ fn a_blank_page_is_on_the_system_regions_paper() {
     assert_eq!(PdfCraftApp::new().blank_paper, Paper::system());
     for paper in [Paper::A4, Paper::Letter] {
         let mut app = PdfCraftApp::new();
-        // Lion PDF: Create ▸ Blank page uses the default paper, the system region's until chosen.
+        // Runic: Create ▸ Blank page uses the default paper, the system region's until chosen.
         app.set_option("default-paper", if paper == Paper::A4 { "A4" } else { "US Letter" }).unwrap();
         assert!(app.execute("create.blank"));
         let docs = app.session.docs();
@@ -391,7 +391,7 @@ fn a_blank_page_is_on_the_system_regions_paper() {
     }
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn physical_paper_defaults_roundtrip_and_create_print_sized_cards() {
     let mut app = PdfCraftApp::new();

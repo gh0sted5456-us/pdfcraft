@@ -112,7 +112,7 @@ fn right_to_left(doc: &Document) -> bool {
 /// Set the tab order of pages (0-based).
 pub fn set_tab_order(doc: &mut Document, pages: &[usize], order: TabOrder) -> Result<(), FormError> {
     let refs = page_refs(doc);
-    // Lion PDF: every page is checked before any changes, so a bad one changes nothing.
+    // Runic: every page is checked before any changes, so a bad one changes nothing.
     if let Some(p) = pages.iter().find(|p| **p >= refs.len()) {
         return Err(FormError::Invalid(format!("page {} does not exist", p.saturating_add(1))));
     }

@@ -274,7 +274,7 @@ pub(super) fn organize_grid(
     t: &Tokens,
 ) {
     let info = &doc.info;
-    // Lion PDF: a certified document's pages, and the grid opened to pick pages for signing,
+    // Runic: a certified document's pages, and the grid opened to pick pages for signing,
     // can't be rearranged; locked pages can't be deleted.
     let editable = doc.allows_assembly() && doc.certification().is_none() && !view.organize_pick;
     let dirty = doc.dirty;
@@ -310,7 +310,7 @@ pub(super) fn organize_grid(
     }
     egui::ScrollArea::vertical().auto_shrink([false, false]).show_viewport(ui, |ui, clip| {
         apply_auto_scroll(ui, middle_gesture, auto_delta);
-        // Lion PDF: pages dragged here, from this grid or another window's, scroll it at its edges.
+        // Runic: pages dragged here, from this grid or another window's, scroll it at its edges.
         if (view.org_drag.is_some() || crate::page_transfer_ui::incoming(ui.ctx(), view.id))
             && let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|p| viewport.contains(*p))
         {
@@ -385,7 +385,7 @@ pub(super) fn organize_grid(
                     ui.painter().image(tex.id(), pr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                 }
                 ui.painter().rect_stroke(pr, CornerRadius::ZERO, Stroke::new(1.0, t.border), egui::StrokeKind::Outside);
-                // Lion PDF: each page's lock.
+                // Runic: each page's lock.
                 let locked = protected.contains(&i) || doc.certification().is_some();
                 let may_toggle = editable && doc.allows_modification() && !signed.contains(&i) && unobstructed && !middle_gesture && ui.is_enabled();
                 let lock_resp = ui.interact(lock, ui.scope_id().with(("page-lock", i)), if may_toggle { Sense::click() } else { Sense::hover() });
@@ -586,7 +586,7 @@ pub(super) fn organize_grid(
         }
     });
     ui.spacing_mut().scroll.fade.strength = fade_strength;
-    // Lion PDF: pages dragged from another window's grid.
+    // Runic: pages dragged from another window's grid.
     crate::window_drop::grid(ui, view.id, viewport, &cells, editable && unobstructed);
     // Files dragged in from outside go to the gap under the pointer. Some platforms don't say
     // where the pointer is until the files are dropped; then the whole grid is the target.

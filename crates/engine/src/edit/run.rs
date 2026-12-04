@@ -9,7 +9,7 @@ use pdfcraft_content::Matrix;
 /// Whether the opening password allows an edit (§7.6.4.2, Table 22).
 pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Result<(), EditError> {
     match edit {
-        // Lion PDF: a script that adds or removes fields changes the document's definitions.
+        // Runic: a script that adds or removes fields changes the document's definitions.
         Edit::ApplyScriptChanges { changes } if js::structural_changes(changes) && !p.modify() => Err(EditError::NotPermitted("changes to field definitions")),
         Edit::RotatePages { .. }
         | Edit::DeletePages { .. }
@@ -202,7 +202,7 @@ fn note_skipped(doc: &mut pdfcraft_cos::Document, report: &pdfcraft_xfdf::Report
     let more = report.skipped.len().saturating_sub(shown.len());
     let more = if more > 0 { format!("; and {more} more") } else { String::new() };
     doc.note_repair(format!(
-        "imported {} comment{} without the appearance the file gave {} (PdfCraft draws it where it can; it may look different or not show): {}{more}",
+        "imported {} comment{} without the appearance the file gave {} (Runic draws it where it can; it may look different or not show): {}{more}",
         report.skipped.len(),
         if report.skipped.len() == 1 { "" } else { "s" },
         if report.skipped.len() == 1 { "it" } else { "them" },
@@ -434,7 +434,7 @@ fn run_edit_page_image(doc: &mut pdfcraft_cos::Document, page: usize, index: usi
             *horizontal,
             !*horizontal,
         )),
-        // Lion PDF: grouped Form artwork is replaced within its frame (`pdfcraft_edit::change_image`).
+        // Runic: grouped Form artwork is replaced within its frame (`pdfcraft_edit::change_image`).
         ImageEdit::Replace { name, bytes } => pdfcraft_edit::ImageChange::Replace(embed_image(doc, name, bytes)?.0),
         ImageEdit::Crop(keep) => pdfcraft_edit::ImageChange::Crop(*keep),
         ImageEdit::Delete => pdfcraft_edit::ImageChange::Delete,
@@ -583,7 +583,7 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
                         .into(),
                 ));
             }
-            // Lion PDF: with Rename, each copy's fields get names of their own. Added to, not
+            // Runic: with Rename, each copy's fields get names of their own. Added to, not
             // replaced: a batch can duplicate (or insert) more than once.
             cx.renamed_fields.extend(pdfcraft_organize::duplicate_pages_with(doc, pages, *at, *field_conflicts)?);
             invalidate_form_script_snapshot(cx);
@@ -951,7 +951,7 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
         Edit::EnhanceScan { images } => crate::scan_clean::write_back(doc, images)?,
         Edit::EditPageImage { page, index, change } => run_edit_page_image(doc, *page, *index, change)?,
         Edit::MoveObjects { page, objects, offset } => pdfcraft_edit::move_objects(doc, *page, objects, *offset)?,
-        // Lion PDF: Align and Distribute, and vector paths.
+        // Runic: Align and Distribute, and vector paths.
         Edit::AlignObjects { page, objects, how } => pdfcraft_edit::align_objects(doc, *page, objects, *how)?,
         Edit::DeletePaths { page, paths } => pdfcraft_edit::delete_paths(doc, *page, paths)?,
         Edit::StylePaths { page, paths, style } => pdfcraft_edit::style_paths(doc, *page, paths, *style)?,
@@ -1199,7 +1199,7 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
                 doc.set_encryption(&params).map_err(|e| EditError::Protection(e.to_string()))?;
             }
         }
-        // Lion PDF: certificate security (ISO 32000-2 7.6.5), one envelope per recipient.
+        // Runic: certificate security (ISO 32000-2 7.6.5), one envelope per recipient.
         Edit::ProtectWithCertificates(p) => {
             if p.recipients.is_empty() {
                 return Err(EditError::Protection("choose at least one recipient".into()));

@@ -63,14 +63,14 @@ const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256
 const USAGE: &str = "\
 Usage: pdfcraft [options] [files…]
 
-Opens the files in the PdfCraft desktop app.
+Opens the files in the Runic desktop app.
 
 Options:
   --two-paged                 open command-line PDFs in noncontinuous two-page view
-  --new-window                open a window of its own instead of passing the files to a running PdfCraft
+  --new-window                open a window of its own instead of passing the files to a running Runic
   --refresh-thumbnails        refresh Windows thumbnail caches and exit (no-op elsewhere)
   --create-images [images…]   put the images in one PDF and ask for the page DPI
-  --combine files…            add the files to the Combine files tab, of a running PdfCraft if there is one
+  --combine files…            add the files to the Combine files tab, of a running Runic if there is one
   --control <file>            enable the UI control channel (pdfcraft-cli ui --control <file> …)
   --page N, --zoom 150, --layout continuous, --theme dark, …
                               view settings applied once the files are open
@@ -211,7 +211,7 @@ fn main() -> eframe::Result {
     let logger = logging::install();
     if let Some(value) = pdfcraft_platform::crypto_env::dropped() {
         let name = pdfcraft_platform::crypto_env::IA32CAP;
-        log::warn!("{name} was set to {value}; PdfCraft started again without it (aws-lc stops on a CPU feature the processor lacks)");
+        log::warn!("{name} was set to {value}; Runic started again without it (aws-lc stops on a CPU feature the processor lacks)");
     }
     // Last-resort guard (app-agents.md rule 13): commands, edits, opens and saves catch panics and report
     // them; this hook logs every panic, caught or not, with a backtrace when RUST_BACKTRACE is set.
@@ -230,7 +230,7 @@ fn main() -> eframe::Result {
             let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("pdfcraft: {report}\n"));
         }
     }));
-    // Lion PDF: an argument that is not UTF-8 is skipped with a warning rather than a panic.
+    // Runic: an argument that is not UTF-8 is skipped with a warning rather than a panic.
     let mut startup = startup::Arguments::parse_skipping(std::env::args_os().skip(1).map(text_arg));
     if startup.version {
         return print_and_exit(&format!("pdfcraft {}", pdfcraft_engine::build_info::version()));
@@ -257,7 +257,7 @@ fn main() -> eframe::Result {
         (logger, pdfcraft_ui_egui::portable::data_dir().map(std::path::Path::to_path_buf).or_else(|| eframe::storage_dir("PdfCraft")))
     {
         match logger.attach_dir(&dir.join("logs")) {
-            Ok(path) => log::info!("PdfCraft {}, log file {}", pdfcraft_engine::build_info::version(), path.display()),
+            Ok(path) => log::info!("Runic {}, log file {}", pdfcraft_engine::build_info::version(), path.display()),
             // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
             Err(e) => log::warn!("no log file: {e}"),
         }
@@ -292,7 +292,7 @@ fn main() -> eframe::Result {
         ));
         native.viewport_hooks = Some(graphics_runtime.clone());
         eframe::run_native(
-            "PdfCraft",
+            pdfcraft_ui_egui::APP_NAME,
             native,
             app_creator(
                 launch.clone(),
@@ -576,7 +576,7 @@ fn app_creator<'a>(
 /// `unsafe` calls.
 fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::DeviceType) {
     if device_type == eframe::wgpu::DeviceType::Cpu {
-        app.notify_tr("PdfCraft is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
+        app.notify_tr("Runic is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
     }
 }
 
@@ -947,7 +947,7 @@ mod tests;
 /// it is logged and becomes `None`, keeping its place so a flag's value never shifts onto the
 /// next argument (`--control <name> report.pdf` must not make the PDF the control file).
 fn text_arg(arg: std::ffi::OsString) -> Option<String> {
-    arg.into_string().map_err(|bad| log::warn!("skipping the argument `{}`: it is not UTF-8, so PdfCraft can't use it", bad.to_string_lossy())).ok()
+    arg.into_string().map_err(|bad| log::warn!("skipping the argument `{}`: it is not UTF-8, so Runic can't use it", bad.to_string_lossy())).ok()
 }
 
 fn initial_renderer(choice: RendererChoice) -> eframe::Renderer {

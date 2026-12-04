@@ -13,7 +13,7 @@
 //!   catalog) entry per locale that has a `pdfcraft.tsv`. Unset, or not a checkout (a warning),
 //!   it is empty and the interface is English only; with `CRAFT_I18N_REQUIRED=1` (CI and releases)
 //!   that is an error instead. Recipe: craft-i18n's `docs/integration.md`.
-//! - Lion PDF overlay, `i18n-lion/<locale>.tsv`: rows Lion PDF adds or changes. Each locale's
+//! - Runic overlay, `i18n-lion/<locale>.tsv`: rows Runic adds or changes. Each locale's
 //!   embedded app catalog is the overlay first, then craft-i18n's rows whose context and source
 //!   the overlay doesn't define (written to `OUT_DIR/i18n/<locale>.tsv`). A locale only the overlay
 //!   has (`en-gb`) is embedded from the overlay alone, with or without `CRAFT_I18N_DIR`.
@@ -66,7 +66,7 @@ fn craft_i18n() -> String {
         }
     };
     let entries = with_lion_overlay(entries);
-    let mut o = String::from("/// (locale, shared catalog, PdfCraft's catalog), one entry per locale; `\"\"` for a missing file.\n");
+    let mut o = String::from("/// (locale, shared catalog, Runic's catalog), one entry per locale; `\"\"` for a missing file.\n");
     o.push_str("pub static CRAFT_I18N: &craft_i18n::Embedded = &[\n");
     for (code, shared, app) in entries {
         // `{:?}` escapes the path (Windows backslashes) as a Rust string literal.
@@ -113,7 +113,7 @@ fn locales(dir: &std::path::Path) -> Result<Vec<Locale>, String> {
     Ok(out)
 }
 
-/// Lion PDF's overlay catalogs (`i18n-lion/<locale>.tsv`) merged into `entries`: see the module
+/// Runic's overlay catalogs (`i18n-lion/<locale>.tsv`) merged into `entries`: see the module
 /// documentation. A merged catalog is written to `OUT_DIR/i18n/`; an unreadable overlay is a
 /// warning and leaves the craft-i18n catalog as it is.
 fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
@@ -148,7 +148,7 @@ fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
         let upstream = match std::fs::read_to_string(&app) {
             Ok(t) => t,
             Err(e) => {
-                println!("cargo::warning={}: {e}; the Lion PDF overlay for {code} is not applied", app.display());
+                println!("cargo::warning={}: {e}; the Runic overlay for {code} is not applied", app.display());
                 out.push((code, shared, app));
                 continue;
             }
@@ -173,7 +173,7 @@ fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
         }
         let path = out_dir.join(format!("{code}.tsv"));
         if let Err(e) = std::fs::write(&path, merged) {
-            println!("cargo::warning={}: {e}; the Lion PDF overlay for {code} is not applied", path.display());
+            println!("cargo::warning={}: {e}; the Runic overlay for {code} is not applied", path.display());
             out.push((code, shared, app));
             continue;
         }

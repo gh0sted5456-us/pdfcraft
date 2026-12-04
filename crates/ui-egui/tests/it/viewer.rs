@@ -2742,7 +2742,7 @@ fn the_accessible_window_has_the_window_title_as_its_name() {
     assert_eq!(name(&h), Some(h.state().window_title.clone()));
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 fn refocusing_search_replaces_the_query(command: &str, input_id: &str) {
     let mut h = harness();
     let index = h.state().active.unwrap();

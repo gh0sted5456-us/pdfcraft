@@ -31,7 +31,7 @@ const INTERNAL_ERROR: i64 = -32603;
 /// Longest JSON-RPC request line [`McpServer::serve`] buffers into memory (16 MiB).
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 
-const INSTRUCTIONS: &str = "Lion PDF creates and edits PDFs. Open a file with doc_open to get a document id, then inspect \
+const INSTRUCTIONS: &str = "Runic creates and edits PDFs. Open a file with doc_open to get a document id, then inspect \
 (doc_info, text_extract, text_find, page_render) or edit it (page_*, doc_set_info). Edits are undoable \
 (edit_undo) and stay in memory until doc_save. Page numbers are 1-based; rectangles are [left, top, right, \
 bottom] points from the displayed page's top-left (Letter is 612 x 792, A4 595 x 842). To build a new PDF: \
@@ -140,8 +140,8 @@ impl McpServer {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false }, "resources": { "listChanged": false, "subscribe": false } },
-                    // Lion PDF: its own name, so an AI client lists the server as Lion PDF.
-                    "serverInfo": { "name": pdfcraft_engine::ai_connect::SERVER_NAME, "title": "Lion PDF", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": pdfcraft_engine::ai_connect::PROJECT_PAGE },
+                    // Runic: its own name, so an AI client lists the server as Runic.
+                    "serverInfo": { "name": pdfcraft_engine::ai_connect::SERVER_NAME, "title": "Runic", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": pdfcraft_engine::ai_connect::PROJECT_PAGE },
                     "instructions": if self.compact { format!("{INSTRUCTIONS}{COMPACT_INSTRUCTIONS}") } else { INSTRUCTIONS.to_string() },
                 }))
             }
@@ -213,7 +213,7 @@ fn meta_tools() -> [Value; 2] {
     [
         json!({
             "name": TOOL_SEARCH,
-            "title": "Find PdfCraft tools",
+            "title": "Find Runic tools",
             "description": "Search and list all PdfCraft automation tools, including the core tools, with a one-sentence description each. Filter by query \
         (words matched against name, title and description) and/or category (the name prefix: doc, page, text, form, …). \
         With name, return that one tool in full, including its input_schema. Run a tool with tool_call.",
@@ -227,11 +227,11 @@ fn meta_tools() -> [Value; 2] {
                 "required": [],
                 "additionalProperties": false,
             },
-            "annotations": { "title": "Find PdfCraft tools", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+            "annotations": { "title": "Find Runic tools", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
         }),
         json!({
             "name": TOOL_CALL,
-            "title": "Run any PdfCraft tool",
+            "title": "Run any Runic tool",
             "description": "Run any PdfCraft tool by name with its arguments, exactly as if it were called directly. \
         Find names and argument schemas with tool_search. The result is the tool's own result.",
             "inputSchema": {
@@ -243,7 +243,7 @@ fn meta_tools() -> [Value; 2] {
                 "required": ["name"],
                 "additionalProperties": false,
             },
-            "annotations": { "title": "Run any PdfCraft tool", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false },
+            "annotations": { "title": "Run any Runic tool", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false },
         }),
     ]
 }

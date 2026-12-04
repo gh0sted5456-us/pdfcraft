@@ -169,7 +169,7 @@ impl Login {
         }
         let callback = parse_callback(&request, self.state.secret(), self.selected.as_ref().map(|p| p.client_id.as_str()));
         let response = if callback.is_ok() {
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to PdfCraft to finish connecting."
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to Runic to finish connecting."
         } else {
             "HTTP/1.1 400 Bad Request\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nInvalid sign-in callback."
         };
@@ -361,7 +361,7 @@ fn connection_lock() -> Result<std::fs::File, String> {
         .truncate(false)
         .open(data_dir()?.join("connection.lock"))
         .map_err(|_| "Couldn't open the Assistant connection lock")?;
-    file.try_lock().map_err(|_| "Another PdfCraft Assistant is updating this connection. Try again shortly.")?;
+    file.try_lock().map_err(|_| "Another Runic Assistant is updating this connection. Try again shortly.")?;
     Ok(file)
 }
 

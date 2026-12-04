@@ -100,7 +100,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, t: &Tokens) {
             ui.horizontal_wrapped(|ui| {
                 ui.add(icons::image("lock", 16.0, t.text_muted));
                 ui.label(format!(
-                    "{} locked page(s); {} require signature removal before unlocking. Other readers may ignore PdfCraft page locks.",
+                    "{} locked page(s); {} require signature removal before unlocking. Other readers may ignore Runic page locks.",
                     protected.len(),
                     signed.len()
                 ));

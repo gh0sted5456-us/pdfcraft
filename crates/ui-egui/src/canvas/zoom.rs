@@ -53,7 +53,7 @@ impl DocView {
         }
         self.presentation =
             Some(SavedDisplay { layout: self.layout, continuous: self.continuous, cover: self.cover, fit: self.fit, zoom: self.zoom });
-        // Lion PDF: remember the window size, so the resize back from full screen is not taken
+        // Runic: remember the window size, so the resize back from full screen is not taken
         // for one the user made.
         self.presentation_window_size = self.window_size;
         self.restoring_window = false;
@@ -81,7 +81,7 @@ impl DocView {
         self.cover = saved.cover;
         self.fit = saved.fit;
         self.zoom = saved.zoom;
-        // Lion PDF: ignore the native resize that restores the window after full screen.
+        // Runic: ignore the native resize that restores the window after full screen.
         self.restoring_window = self.window_size != self.presentation_window_size;
         self.goto = Some(goto);
     }

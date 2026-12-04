@@ -999,7 +999,7 @@ fn japanese_controls_and_search_keep_command_ids() {
         return;
     }
     let (mut h, c) = harness();
-    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Lion PDF: Preferences opens on a category
+    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Runic: Preferences opens on a category
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "ja" }));
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["language"], "ja");
     ok(&mut h, &c, "ui.click", json!({ "label": "変換" }));
@@ -1035,7 +1035,7 @@ fn german_preferences_and_search_keep_command_ids() {
         return;
     }
     let (mut h, c) = harness();
-    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Lion PDF: Preferences opens on a category
+    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Runic: Preferences opens on a category
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "de" }));
     ok(&mut h, &c, "ui.click", json!({ "label": "Konvertieren" }));
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "Convert");
@@ -1074,7 +1074,7 @@ fn ukrainian_preferences_and_search_keep_command_ids() {
         return;
     }
     let (mut h, c) = harness();
-    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Lion PDF: Preferences opens on a category
+    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Runic: Preferences opens on a category
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "uk" }));
     ok(&mut h, &c, "ui.command", json!({ "id": "app.preferences" }));
     h.run_steps(2);
@@ -1118,7 +1118,7 @@ fn preferences_menu_and_shortcut_allow_switching_interface_languages() {
         return;
     }
     let (mut h, c) = harness();
-    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Lion PDF: Preferences opens on a category
+    ok(&mut h, &c, "ui.set", json!({ "key": "preferences-category", "value": "language" })); // Runic: Preferences opens on a category
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "ja" }));
     // The menu bar's Edit menu holds Preferences on Windows and Linux. On macOS the in-window bar
     // takes the Mac layout (`Target::current()`), which moves it to the app menu as Settings….
@@ -1828,7 +1828,7 @@ fn malformed_panel_settings_preserve_other_preferences() {
     let saved: Value = serde_json::from_str(&app.persist()).unwrap();
     assert_eq!(saved["default_mode"], "edit");
     assert_eq!(saved["flatten_fill_sign"], true);
-    // Lion PDF keeps its own docking layout (Lion's panels), saved as "docking"; upstream's
+    // Runic keeps its own docking layout (Lion's panels), saved as "docking"; upstream's
     // side panels are saved beside it.
     assert_eq!(saved["side_panels"]["version"], 1);
 }

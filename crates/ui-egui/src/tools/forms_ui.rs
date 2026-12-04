@@ -127,7 +127,7 @@ pub enum FormNotice {
     NoAction(String),
 }
 
-/// Lion PDF: where widget `w` is on screen; a no-rotate widget stays upright on a rotated page.
+/// Runic: where widget `w` is on screen; a no-rotate widget stays upright on a rotated page.
 pub(crate) fn widget_screen_rect(xf: &PageXform, info: &DocInfo, page: usize, w: &FormWidget) -> Rect {
     let r = if w.no_rotate { pdfcraft_render::upright_rect(w.rect, info.pages[page].rotation) } else { w.rect };
     xf.user_rect(info, page, r.map(|v| v as f32))
@@ -236,7 +236,7 @@ fn show_field_editor(
     (r, laid_out, output.filter(|_| !turned))
 }
 
-/// Lion PDF: misspelled words in a text field are underlined, with suggestions on right-click.
+/// Runic: misspelled words in a text field are underlined, with suggestions on right-click.
 fn field_spelling(ui: &mut egui::Ui, f: &FormField, out: Option<egui::text_edit::TextEditOutput>, text: &mut String) {
     if let Some(mut out) = out
         && !f.has(field_flags::DO_NOT_SPELL_CHECK | field_flags::PASSWORD | field_flags::FILE_SELECT)
@@ -1380,7 +1380,7 @@ pub(crate) fn overlay(
                     } else if tab {
                         next = Some(!shift);
                     } else if lost
-                        // Lion PDF: opening the spelling menu doesn't commit the field.
+                        // Runic: opening the spelling menu doesn't commit the field.
                         && !r.context_menu_opened()
                         && (!multiline || !enter)
                         && !fx.calendar_rect.is_some_and(|c| ui.input(|i| i.pointer.interact_pos().is_some_and(|p| c.contains(p))))

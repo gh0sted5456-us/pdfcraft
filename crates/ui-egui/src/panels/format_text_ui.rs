@@ -292,7 +292,7 @@ pub(crate) fn panel(
         let align = flyout(ui, t, align);
         egui::Popup::menu(&align).show(|ui| {
             ui.horizontal(|ui| {
-                // Lion PDF: ⌘L, ⌘E and ⌘R align the text being edited; the tips say so.
+                // Runic: ⌘L, ⌘E and ⌘R align the text being edited; the tips say so.
                 for (a, icon, tip, key) in [
                     (TextAlign::Left, "align-left", tl!("Align left"), Some(egui::Key::L)),
                     (TextAlign::Center, "align-center", tl!("Centre"), Some(egui::Key::E)),

@@ -5908,7 +5908,7 @@ fn ctrl_selected_lines_nudge_together_and_undo() {
     assert_eq!(comments(&h).iter().map(|a| a.rect).collect::<Vec<_>>(), before);
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 fn group_harness() -> Harness<'static, PdfCraftApp> {
     use pdfcraft_engine::{AddedText, Edit, Markup, NewAnnotation, NoteIcon, Shape, Style};
     harness(|app| {

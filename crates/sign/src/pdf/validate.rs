@@ -130,7 +130,7 @@ fn earliest_signed_dict(context: &SignatureValidation<'_>, v: &Dict) -> (Documen
                 && !whole_file(context.bytes, end)
                 && let Some(old) = context.cache.revision(context.doc, context.bytes, end)
                 && let Some(old_v) = find_sig_in_revision(&old, context.field, context.stamp_ref)
-                // Lion PDF: a field cleared and signed again holds a new signature; an earlier
+                // Runic: a field cleared and signed again holds a new signature; an earlier
                 // revision's value is this signature only when it has the same /Contents.
                 && dict_contents(&old, &old_v) == dict_contents(context.doc, v)
             {
@@ -209,7 +209,7 @@ pub(super) fn validate_into(context: SignatureValidation<'_>, v: &Dict) {
     let unsupported = |info: &mut SignatureInfo, why: &str| {
         info.status = Status::Unknown;
         // What is not supported yet is named by the reader, in its own words.
-        info.details.push(Detail::of("PdfCraft can't check this signature yet: {}.", Fill::Reason(why.to_owned())));
+        info.details.push(Detail::of("Runic can't check this signature yet: {}.", Fill::Reason(why.to_owned())));
     };
     if info.sub_filter.as_deref() == Some("adbe.x509.rsa_sha1") {
         return validate_x509_rsa_sha1(
@@ -339,9 +339,9 @@ pub(super) fn validate_into(context: SignatureValidation<'_>, v: &Dict) {
 fn finish_validation(context: SignatureValidation<'_>, verified: VerifiedSignature<'_>) {
     let SignatureValidation { doc, bytes, trust, info, cache, .. } = context;
     let VerifiedSignature { covered, certificate: cert, embedded, cms_time, unverified_time } = verified;
-    // Lion PDF: the signed bytes and the signature value checked out.
+    // Runic: the signed bytes and the signature value checked out.
     info.integrity_valid = true;
-    // Lion PDF: restrictions are always read from the signed bytes, never a later rewritten
+    // Runic: restrictions are always read from the signed bytes, never a later rewritten
     // signature dictionary.
     if let Some(old) = cache.revision(doc, bytes, covered)
         && let Some(v) = sig_fields(&old)
@@ -653,7 +653,7 @@ fn check_dss_revocation(doc: &Document, signer: Option<&Certificate>, at: &Optio
         None if cut => {
             info.details.push(Detail::of(
                 "The signature could not be checked ({}).",
-                Fill::Reason("the /DSS holds more revocation evidence than PdfCraft reads".into()),
+                Fill::Reason("the /DSS holds more revocation evidence than Runic reads".into()),
             ));
             DssRevocation::Incomplete
         }
@@ -854,7 +854,7 @@ fn validate_x509_rsa_sha1(context: SignatureValidation<'_>, sig_doc: &Document, 
             info.certificate = Some(cert);
             info.status = Status::Unknown;
             // What is not supported yet is named by the reader, in its own words.
-            info.details.push(Detail::of("PdfCraft can't check this signature yet: {}.", Fill::Reason(e.to_string())));
+            info.details.push(Detail::of("Runic can't check this signature yet: {}.", Fill::Reason(e.to_string())));
             return;
         }
         Err(e) => {

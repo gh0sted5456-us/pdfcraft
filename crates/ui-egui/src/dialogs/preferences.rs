@@ -1,5 +1,5 @@
-//! Upstream's segmented pill controls and preference search matching, which Lion PDF's own
-//! Preferences (`preferences_ui`) and the hotbar use. Lion PDF keeps its own Preferences layout.
+//! Upstream's segmented pill controls and preference search matching, which Runic's own
+//! Preferences (`preferences_ui`) and the hotbar use. Runic keeps its own Preferences layout.
 
 use egui::{Color32, CornerRadius, Margin, Sense, Stroke, vec2};
 

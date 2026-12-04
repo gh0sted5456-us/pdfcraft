@@ -73,7 +73,7 @@ pub(crate) fn preferences(ui: &mut egui::Ui, app: &mut crate::PdfCraftApp) {
                     ui.selectable_value(&mut app.graphics.renderer, renderer, tl!(renderer.label()));
                 }
             });
-        ui.label(tl!("Renderer changes apply after restarting Lion PDF."));
+        ui.label(tl!("Renderer changes apply after restarting Runic."));
         ui.add_space(14.0);
         ui.label(tl!("Frame rate limit"));
         let selected = if app.graphics.fps_limit == 0 { tl!("Match display").to_owned() } else { format!("{} FPS", app.graphics.fps_limit) };

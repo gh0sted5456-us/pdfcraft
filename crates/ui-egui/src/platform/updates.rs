@@ -336,7 +336,7 @@ pub(crate) fn preferences(ui: &mut egui::Ui, app: &mut PdfCraftApp) {
             }
             ui.label("Open PDFs will return after restarting. Unsaved changes are resolved before installation.");
             if !available {
-                ui.label("Finish pending file opens and close other Lion PDF windows or minimized document dialogs first.");
+                ui.label("Finish pending file opens and close other Runic windows or minimized document dialogs first.");
             }
         }
     }
@@ -404,7 +404,7 @@ impl PdfCraftApp {
 
     fn continue_update(&mut self, ctx: &egui::Context) {
         if !self.update_can_close(ctx) {
-            self.notify("Finish pending file opens and close other Lion PDF windows or minimized document dialogs before installing.");
+            self.notify("Finish pending file opens and close other Runic windows or minimized document dialogs before installing.");
             return;
         }
         if self.first_update_dirty().is_some() {
