@@ -922,20 +922,21 @@ mod tests {
         h.run_steps(6);
         let after = registry(&h.ctx, |r| r.entries.iter().find(|e| e.key == key).unwrap().size);
         assert!(after.x > before.x + 40.0 && after.y > before.y + 20.0, "{before:?} -> {after:?}");
-        h.get_by_label("Show community button in title bar").click();
+        let previous = h.state().show_page_edge_shadows;
+        h.get_by_label("Show Page Edge Shadows").click();
         h.run_steps(3);
-        assert!(h.state().show_community);
+        assert_ne!(h.state().show_page_edge_shadows, previous);
         let saved = h.state().persist();
         let mut restored = PdfCraftApp::new();
         restored.restore(&saved);
-        assert!(restored.show_community);
+        assert_ne!(restored.show_page_edge_shadows, previous);
         h.state_mut().execute("app.dialog_minimize");
         h.run_steps(3);
         h.state_mut().execute("app.dialog_restore");
         h.run_steps(6);
         let resumed = registry(&h.ctx, |r| r.entries.iter().find(|e| e.key == key).unwrap().size);
         assert!((resumed - after).length() < 2.0, "{after:?} -> {resumed:?}");
-        assert!(h.state().show_community);
+        assert_ne!(h.state().show_page_edge_shadows, previous);
         h.input_mut().screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 480.0)));
         h.run_steps(8);
         let card = h.ctx.data(|data| data.get_temp::<Rect>(Id::unique("dialog").with("card"))).unwrap();
@@ -975,18 +976,12 @@ mod tests {
     }
 
     #[test]
-    fn community_shortcut_is_opt_in_and_old_settings_keep_it_hidden() {
+    fn legacy_settings_cannot_restore_the_community_shortcut() {
         let mut h = Harness::builder().with_size(vec2(1200.0, 850.0)).build_eframe(|_| app().unwrap());
+        h.state_mut().restore(r#"{"show_community":true}"#);
         h.run_steps(5);
-        assert!(!h.state().show_community);
         assert!(h.query_by_label("ArtCraft Community").is_none());
-        h.state_mut().set_option("show-community", "true").unwrap();
-        h.run_steps(3);
-        h.get_by_label("ArtCraft Community");
-        let mut restored = PdfCraftApp::new();
-        restored.restore(&h.state().persist());
-        assert!(restored.show_community);
-        restored.restore("{}");
-        assert!(!restored.show_community);
+        assert!(h.state_mut().set_option("show-community", "true").is_err());
+        assert!(!h.state().persist().contains("show_community"));
     }
 }

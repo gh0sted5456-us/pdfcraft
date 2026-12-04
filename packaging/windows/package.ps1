@@ -190,6 +190,8 @@ foreach ($f in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE') {
   $p = Join-Path $Root $f
   if (Test-Path $p) { Copy-Item $p $Portable }
 }
+New-Item -ItemType Directory -Force -Path (Join-Path $Portable 'docs') | Out-Null
+Copy-Item (Join-Path $Root 'docs/lion-restoration-20261204.md') (Join-Path $Portable 'docs')
 # Builds made with craft-fonts (CRAFT_FONTS_DIR, set for every release) embed its fonts: ship the
 # same verified notices the MSI carries, fonts\<family>\OFL.txt -> OFL-<family>.txt.
 if ($HasCraftFontLicences -eq 1) {

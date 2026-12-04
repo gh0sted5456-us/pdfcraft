@@ -887,6 +887,9 @@ fn the_last_session_reopens_its_files_pages_and_active_tab() {
             app.open_path(f);
         })
     });
+    // The opens run in the background, and one that lands comes to the front: wait for all of them before
+    // choosing the tab in front, or a late c.pdf takes it back and that is the session saved.
+    support::wait_until(&mut h, "every file opened", |app| app.views.len() == 3);
     h.state_mut().views[1].go_to_page(3);
     h.state_mut().active = Some(1);
     h.run_steps(4);

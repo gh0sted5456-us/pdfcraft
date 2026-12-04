@@ -117,7 +117,6 @@ use dialogs::appearance;
 pub use dialogs::bookmark_styles_ui;
 use dialogs::comment_props;
 use dialogs::convert_colours_ui;
-use dialogs::credits;
 use dialogs::hairlines_ui;
 use dialogs::marks_ui;
 use dialogs::pageboxes;
@@ -383,8 +382,6 @@ pub struct PdfCraftApp {
     pub graphics: graphics::GraphicsSettings,
     #[cfg(not(target_arch = "wasm32"))]
     pub graphics_runtime: Option<std::sync::Arc<graphics::GraphicsRuntime>>,
-    /// Show the optional community shortcut in the application header.
-    pub show_community: bool,
     pub glass: theme::GlassSettings,
     pub glass_background: glass_background::GlassBackground,
     #[cfg(target_os = "windows")]
@@ -909,8 +906,6 @@ pub struct PdfCraftApp {
     pub replace_draft: Option<files::ReplaceDraft>,
     /// The last web link the app asked the system to open (tests and automation).
     pub last_opened_url: Option<String>,
-    /// The home screen's community card was closed; it comes back next launch (not remembered).
-    pub community_card_closed: bool,
     /// A document asked to open this address; the user hasn't answered yet (#90, #91).
     pub pending_link: Option<PendingLink>,
     /// A document just opened asks to be shown in Full Screen mode (`/PageMode /FullScreen`):

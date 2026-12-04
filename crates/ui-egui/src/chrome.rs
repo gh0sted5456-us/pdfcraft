@@ -61,7 +61,7 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     }
     // With the lights at the right (a right-to-left system language), the strip is the mirror
     // image of the usual one: Home beside the lights, the tabs and Open after it, and the
-    // Discord, shortcuts and theme buttons at the far end.
+    // Shortcuts, theme and preferences at the far end.
     let mirrored = mac && app.titlebar_lights_right == Some(true);
     let (left, right) = match (mac, mirrored) {
         (true, false) => (MAC_CONTENT_LEFT as i8, 10),
@@ -106,8 +106,8 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                     app.combine_tab.focused = false;
                 }
                 // Keep the visible utility buttons and their gaps outside the scrolling tabs.
-                // Preferences, theme and shortcuts, and the community button when it is shown.
-                let utility_count = if app.show_community { 4.0 } else { 3.0 };
+                // Preferences, theme and shortcuts.
+                let utility_count = 3.0;
                 let controls_width = utility_count * (button + 4.0) + window_controls::width(&controls.right);
                 // Open stays in sight after the tabs: its icon, text and padding, and the gaps around it.
                 let open_width = ui.fonts_mut(|f| f.layout_no_wrap(tl!("Open").into(), theme::medium(13.0), t.text).size().x) + 38.0 + 12.0;
@@ -381,10 +381,6 @@ pub fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                     egui::Popup::context_menu(&response).id(response.id.with("theme_menu")).show(|ui| appearance_menu(app, ui));
                     if icons::button(ui, "circle-help", button, false, tl!("Keyboard shortcuts")).clicked() {
                         app.dialog = Some(Dialog::Shortcuts);
-                    }
-                    // One click to the community, from anywhere in the app.
-                    if app.show_community && icons::button(ui, "discord", button, false, "ArtCraft Community").clicked() {
-                        app.execute("help.discord");
                     }
                 });
             });

@@ -1,4 +1,4 @@
-//! Modal dialogs: Document Properties, Keyboard Shortcuts, About (with the Contributors and Models credits).
+//! Modal dialogs: Document Properties, Keyboard Shortcuts, About.
 
 use egui::{Align, Layout};
 
@@ -11,7 +11,6 @@ pub(super) mod appearance;
 pub mod bookmark_styles_ui;
 pub(super) mod comment_props;
 pub(super) mod convert_colours_ui;
-pub(super) mod credits;
 pub(super) mod hairlines_ui;
 pub(super) mod marks_ui;
 pub(super) mod pageboxes;
@@ -1772,53 +1771,18 @@ fn dialog_shortcuts(ui: &mut egui::Ui) -> bool {
 }
 
 /// `Dialog::About` content. Returns `false` when it has its own buttons and no footer is wanted.
-fn dialog_about(ui: &mut egui::Ui, req: &mut Pending) -> bool {
-    let t = Tokens::get(ui.ctx());
-    // Lion PDF: the app icon and name centred over tabs About · Contributors · Models
-    // (craftrules standards/contributors.md).
+fn dialog_about(ui: &mut egui::Ui, _req: &mut Pending) -> bool {
     ui.vertical_centered(|ui| {
         widgets::app_icon(ui, 40.0);
     });
     widgets::dialog_heading(ui, crate::APP_NAME);
-    ui.vertical_centered(|ui| {
-        ui.label(crate::i18n::fmt(tl!("Version {v}"), &[("v", &pdfcraft_engine::build_info::version())]));
-    });
-    ui.add_space(8.0);
-    let tab_id = egui::Id::unique("about_tab");
-    let mut tab = ui.data_mut(|d| d.get_temp::<u8>(tab_id)).unwrap_or(0);
-    widgets::centered_row(ui, "about-tabs", egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        for (i, label) in ["About", "Contributors", "Models"].into_iter().enumerate() {
-            let i = i as u8;
-            if widgets::mode_tab(ui, tl!(label), tab == i).clicked() {
-                tab = i;
-            }
-        }
-    });
-    ui.data_mut(|d| d.insert_temp(tab_id, tab));
-    ui.separator();
-    widgets::dialog_scroll(ui, "about-body", |ui| match tab {
-        1 => crate::credits::contributors_ui(ui),
-        2 => crate::credits::models_ui(ui),
-        _ => {
-            ui.vertical_centered(|ui| {
-                ui.add_space(6.0);
-                ui.label(tl!("A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0."));
-                ui.label(
-                    egui::RichText::new(
-                        "Rendering: hayro (bootstrap) · UI: egui · Icons: Lucide (ISC) · Fonts: Inter, JetBrains Mono, Dancing Script (OFL)",
-                    )
-                    .color(t.text_muted)
-                    .small(),
-                );
-                ui.add_space(12.0);
-                ui.label("Personal build by @gh0sted5456-us");
-                ui.label(egui::RichText::new("Based on PdfCraft by the ArtCraft team and community.").color(t.text_muted));
-                ui.add_space(6.0);
-                if let Some(cmd) = widgets::community_links(ui, true) {
-                    req.link_command = Some(cmd);
-                }
-            });
-        }
+    widgets::dialog_scroll(ui, "about-body", |ui| {
+        ui.vertical_centered(|ui| {
+            ui.label(crate::i18n::fmt(tl!("Version {v}"), &[("v", &pdfcraft_engine::build_info::version())]));
+            ui.add_space(12.0);
+            ui.label(tl!("A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0."));
+            ui.label("Personal build by @gh0sted5456-us");
+        });
     });
     true
 }

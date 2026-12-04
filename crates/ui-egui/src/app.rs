@@ -118,7 +118,6 @@ impl PdfCraftApp {
             graphics: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             graphics_runtime: None,
-            show_community: false,
             glass: theme::GlassSettings::default(),
             glass_background: glass_background::GlassBackground::default(),
             #[cfg(target_os = "windows")]
@@ -370,7 +369,6 @@ impl PdfCraftApp {
             bookmark_rename: None,
             bookmark_clipboard: None,
             last_opened_url: None,
-            community_card_closed: false,
             pending_link: None,
             pending_full_screen: None,
             pending_window: None,

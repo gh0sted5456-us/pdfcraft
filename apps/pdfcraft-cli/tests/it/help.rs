@@ -22,6 +22,7 @@ fn help_flags_print_full_usage_to_stdout() {
         // Per-command options, not just the command list.
         assert!(stdout.contains("pdfcraft-cli render <file.pdf> --page N"), "{args:?}: {stdout}");
         assert!(stdout.contains("--every N"), "{args:?}: {stdout}");
+        assert!(!stdout.contains("discord.gg") && !stdout.contains("getartcraft.com"), "{stdout}");
         assert!(out.stderr.is_empty(), "{args:?}: {}", text(&out.stderr));
     }
 }

@@ -1,3 +1,5 @@
+> Lion PDF restoration (2026-12-04): the application no longer displays the upstream Contributors or Models tabs. The data and this upstream credit-workflow reference are retained for provenance; required copyright and license notices remain in the distribution.
+
 # Contributors in the About window
 
 **About ▸ Contributors** credits everyone who contributed to PdfCraft, and **About ▸ Models** credits
