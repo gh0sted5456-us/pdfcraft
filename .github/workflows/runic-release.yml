@@ -48,6 +48,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate release source and route outputs
+        id: paths
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -62,6 +63,7 @@ jobs:
             if ([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($path)) -notin @('D:\','F:\')) { throw "Output must stay on D:/F: $path" }
             New-Item -ItemType Directory -Force -Path $path | Out-Null
           }
+          "dist=$([IO.Path]::GetFullPath($env:DIST))" | Add-Content $env:GITHUB_OUTPUT
           "PDFCRAFT_VERSION=$version" | Add-Content $env:GITHUB_ENV
           "PDFCRAFT_BUILD_SHA=$env:GITHUB_SHA" | Add-Content $env:GITHUB_ENV
       - name: Install pinned tools and owned inputs
@@ -168,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Runic-Windows-x64
-          path: ${{ env.DIST }}/*
+          path: ${{ steps.paths.outputs.dist }}/*
           if-no-files-found: error
           retention-days: 14
           include-hidden-files: true
