@@ -5,7 +5,7 @@ It restores the classic Lion PDF 1.0.14 interface and workflows, with its own
 name and original icon. Selected upstream fixes are reviewed without adopting
 the Craft frame or its community promotion.
 
-This private candidate is **1.0.14 (restored.1)**. See
+The Windows release is **Runic 1.0.16**. See [release notes](https://github.com/gh0sted5456-us/pdfcraft/releases/tag/fork-v1.0.16) and
 [restoration notes](docs/lion-restoration-20261204.md) for the verified baseline,
 selective fixes, and validation limits. The [Runic branding notes](docs/runic-branding-20261204.md) cover the new name and icon.
 
@@ -23,8 +23,8 @@ remain compatible. Runic has a separate single-instance coordination namespace
 so a launch cannot hand its PDFs to an older Lion/PdfCraft window.
 
 The automation server and authenticated local UI control channel are opt-in.
-This candidate does not replace an installed copy or register a virtual printer.
-The existing update check is manual. Installing a public build through that
+The MSI upgrades compatible installations; the portable ZIP keeps its own settings. No virtual printer is bundled.
+The update check is manual. Installing an older public build through that
 feed may replace the restored interface; use reviewed Runic candidates.
 
 ## Document workflows
