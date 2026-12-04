@@ -5,7 +5,7 @@ It restores the classic Lion PDF 1.0.14 interface and workflows, with its own
 name and original icon. Selected upstream fixes are reviewed without adopting
 the Craft frame or its community promotion.
 
-The Windows release is **Runic 1.0.16**. See [release notes](https://github.com/gh0sted5456-us/pdfcraft/releases/tag/fork-v1.0.16) and
+The Windows release is **Runic 1.0.17**. See [release notes](https://github.com/gh0sted5456-us/pdfcraft/releases/tag/fork-v1.0.17) and
 [restoration notes](docs/lion-restoration-20261204.md) for the verified baseline,
 selective fixes, and validation limits. The [Runic branding notes](docs/runic-branding-20261204.md) cover the new name and icon.
 
