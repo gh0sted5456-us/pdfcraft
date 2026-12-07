@@ -576,3 +576,9 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
   This Source Code Form is "Incompatible With Secondary Licenses", as
   defined by the Mozilla Public License, v. 2.0.
+
+Bundled craft-i18n translations and the Runic adaptations of its Arabic About and
+Simplified Chinese field-font warning messages:
+Copyright (c) 2026 ArtCraft Team and the craft-i18n contributors
+Licensed under MIT OR Apache-2.0; see LICENSE-MIT and LICENSE-APACHE.
+Pinned source: https://github.com/storytold/craft-i18n/tree/866aff71dd63d8369eb100b9c432b5af1400c22a
