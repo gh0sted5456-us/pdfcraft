@@ -106,7 +106,7 @@
     <UIRef Id="PdfcraftInstallerUI" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="PdfCraft">
+      <Directory Id="INSTALLFOLDER" Name="Runic">
         <Directory Id="ModelsFolder" Name="models" />
         <Directory Id="PrinterFolder" Name="Printer" />
       </Directory>

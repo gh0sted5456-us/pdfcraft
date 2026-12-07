@@ -7988,6 +7988,29 @@ fn comparing_two_versions_of_a_document() {
 /// Built-in and custom actions run their steps on a file (with JavaScript on), report each
 /// step's progress, and fail cleanly on a file that is not a PDF.
 #[test]
+fn marking_a_deletion_on_a_page_the_newer_file_lacks() {
+    let mut s = Session::new().with_clock(|| 1_700_000_000);
+    let text = |n: usize| {
+        (1..=n).map(|i| format!("Row {i} of the schedule.")).collect::<Vec<_>>().join(
+            "
+
+",
+        )
+    };
+    let v1 = s.create_from_text("t", &text(120)).unwrap();
+    let v2 = s.create_from_text("t", &text(20)).unwrap();
+    let old = s.open("v1.pdf", None, v1, None).unwrap();
+    let new = s.open("v2.pdf", None, v2, None).unwrap();
+    assert!(s.get(old).unwrap().info.pages.len() > 1 && s.get(new).unwrap().info.pages.len() == 1);
+    // Page 2 of the older file has no counterpart in the one-page newer file.
+    let c = s.compare_pages(old, new, &[1]).unwrap();
+    assert!(!c.changes.is_empty() && c.changes.iter().all(|ch| ch.kind == compare::Kind::Deleted), "{:?}", c.changes);
+    assert!(s.mark_differences_of(old, new, &[1]).unwrap() > 0);
+    let marks: Vec<_> = s.get(new).unwrap().info.annotations.iter().filter(|a| a.author.as_deref() == Some("Compare")).map(|a| a.page).collect();
+    assert!(!marks.is_empty() && marks.iter().all(|&p| p == 0), "{marks:?}");
+}
+
+#[test]
 fn actions_run_their_steps_on_files() {
     let s = Session::new();
     let src = s.create_from_text("t", "Quarterly numbers").unwrap();
@@ -14543,6 +14566,44 @@ fn image_transform_engine_refuses_singular_matrices_without_mutation() {
         let before = s.get(id).unwrap().bytes.clone();
         assert!(s.apply(id, Edit::EditPageImage { page: 0, index: 0, change: ImageEdit::Transform(matrix) }).is_err());
         assert_eq!(s.get(id).unwrap().bytes, before);
+    }
+}
+
+/// A PDF used as a watermark or background has a page copied into the document: one whose
+/// security settings withhold copying (Table 22, bit 5) or assembly (bit 11) is refused, as a
+/// Combine source is. The same source is refused as a background and as a custom stamp's picture;
+/// one that only withholds modifying, or withholds nothing, is accepted.
+#[test]
+fn restricted_pdf_mark_sources_are_refused() {
+    let file = |bytes: Arc<Vec<u8>>| MarkFile { name: "src.pdf".into(), bytes, page: 0 };
+    let mark = |kind: &str, bytes: Arc<Vec<u8>>| match kind {
+        "watermark" => Edit::AddWatermark { pages: vec![0], settings: Watermark::default(), replace: false, file: Some(file(bytes)) },
+        "background" => Edit::AddBackground { pages: vec![0], settings: Background::default(), replace: false, file: Some(file(bytes)) },
+        _ => Edit::AddCustomStamp {
+            page: 0,
+            rect: [100.0, 100.0, 200.0, 200.0],
+            name: "Stamp".into(),
+            file: file(bytes),
+            author: "Test".into(),
+            line: None,
+        },
+    };
+    for kind in ["watermark", "background", "stamp"] {
+        let (mut s, id) = session_with(1);
+        // Copying pages needs copying (bit 5) and assembly (bit 11); at this revision (6, AES-256)
+        // the check reads no other bit, so each is withheld on its own.
+        for withheld in [0b1_0000, 0b100_0000_0000] {
+            let before = s.get(id).unwrap().bytes.clone();
+            let err = s.apply(id, mark(kind, protected("", "owner", -1 ^ withheld))).unwrap_err();
+            assert_eq!(err, EditError::Source("src.pdf: its security settings don't allow copying pages".into()), "{kind}");
+            let doc = s.get(id).unwrap();
+            assert_eq!(doc.bytes, before, "{kind}: the document's bytes are unchanged");
+            assert!(!doc.dirty, "{kind}: the document is not dirty");
+            assert!(doc.info.outline.is_empty() && doc.can_undo().is_none(), "{kind}: nothing changed");
+        }
+        // A source that only withholds modifying (bit 4) is still accepted, as is an unrestricted one.
+        s.apply(id, mark(kind, protected("", "owner", -1 ^ 0b1000))).unwrap();
+        s.apply(id, mark(kind, protected("", "owner", -1))).unwrap();
     }
 }
 

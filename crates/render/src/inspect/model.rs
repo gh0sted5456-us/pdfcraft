@@ -122,6 +122,18 @@ impl PageInfo {
         [cx0 + u * (cx1 - cx0), cy1 - v * (cy1 - cy0)]
     }
 
+    /// View-to-user coordinates without narrowing authoring offsets to f32.
+    pub fn view_to_user_f64(&self, x: f64, y: f64) -> [f64; 2] {
+        let [cx0, cy0, cx1, cy1] = self.crop.map(f64::from);
+        let (a, b) = (x / f64::from(self.width).max(1e-3), y / f64::from(self.height).max(1e-3));
+        let (u, v) = match self.rotation {
+            90 => (b, 1.0 - a),
+            180 => (1.0 - a, 1.0 - b),
+            270 => (1.0 - b, a),
+            _ => (a, b),
+        };
+        [cx0 + u * (cx1 - cx0), cy1 - v * (cy1 - cy0)]
+    }
     /// PDF user space → view space (the inverse of [`Self::view_to_user`]).
     pub fn user_to_view(&self, x: f32, y: f32) -> [f32; 2] {
         let [cx0, cy0, cx1, cy1] = self.crop;
@@ -1142,5 +1154,30 @@ mod review_state_tests {
         assert_eq!(state_or_default(None, Some("Other")), None);
         assert_eq!(state_or_default(None, None), None);
         assert_eq!(state_or_default(Some("Accepted".into()), Some("Review")).as_deref(), Some("Accepted"));
+    }
+}
+
+#[cfg(test)]
+mod page_point_tests {
+    use super::PageInfo;
+
+    #[test]
+    fn authored_offsets_keep_precision_in_every_page_rotation() {
+        for rotation in [0, 90, 180, 270] {
+            let page = PageInfo { width: 200.0, height: 100.0, label: "1".into(), crop: [10.0, 20.0, 210.0, 120.0], rotation };
+            let origin = page.view_to_user_f64(0.0, 0.0);
+            let point = page.view_to_user_f64(18.25, 54.5);
+            // A fractional view-space offset must survive authoring without f32 narrowing.
+            let precise = page.view_to_user_f64(18.250000001, 54.5);
+            assert_ne!(point, precise);
+            let offset = [point[0] - origin[0], point[1] - origin[1]];
+            let expected_offset = match rotation {
+                0 => [18.25, -54.5],
+                90 => [109.0, 9.125],
+                180 => [-18.25, 54.5],
+                _ => [-109.0, -9.125],
+            };
+            assert!(offset.into_iter().zip(expected_offset).all(|(actual, expected)| (actual - expected).abs() < 1e-12), "{rotation}: {offset:?}");
+        }
     }
 }

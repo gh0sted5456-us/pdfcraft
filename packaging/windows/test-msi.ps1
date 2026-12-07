@@ -82,6 +82,8 @@ Assert-NoRow 'SELECT `Event` FROM `EventMapping` WHERE `Dialog_` = ''InstallProg
 
 $product = Read-Row 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductName''' 1
 Assert-Equal $product[0] 'Runic' 'Application display name'
+$installFolder = Read-Row 'SELECT `DefaultDir` FROM `Directory` WHERE `Directory` = ''INSTALLFOLDER''' 1
+Assert-Equal (($installFolder[0] -split '\|')[-1]) 'Runic' 'Installation folder name'
 
 # Plain (non-advertised) shortcuts to pdfcraft.exe, each in its own component; the desktop one is
 # gated by INSTALLDESKTOPSHORTCUT, which is secure so the UI choice reaches the

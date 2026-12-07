@@ -3225,8 +3225,8 @@ milestone = "M4"
 status = "shipped"
 commands = ["page.number"]
 tools = ["page_number"]
-evidence = ["crates/organize/src/tests.rs::number_pages_like_acrobat", "crates/engine/src/tests.rs::number_pages_shows_in_the_viewer_and_undoes", "crates/ui-egui/tests/it/bookmarks.rs::number_pages_dialog_labels_the_selected_pages", "crates/automation/tests/it/automation.rs::numbering_pages_through_tools"]
-notes = ""
+evidence = ["crates/organize/src/tests.rs::number_pages_like_acrobat", "crates/organize/src/tests.rs::number_pages_preserves_indirect_label_style_and_start", "crates/organize/src/tests.rs::cyclic_label_style_or_start_is_refused_without_rewriting", "crates/organize/src/tests.rs::page_label_scalar_reference_work_is_bounded_before_rewriting", "crates/organize/src/tests.rs::written_label_trees_read_back_at_the_work_boundary", "crates/engine/src/tests.rs::number_pages_shows_in_the_viewer_and_undoes", "crates/ui-egui/tests/it/bookmarks.rs::number_pages_dialog_labels_the_selected_pages", "crates/automation/tests/it/automation.rs::numbering_pages_through_tools"]
+notes = "Partial relabelling preserves untouched ranges whose style or starting number is indirect; reference cycles are refused before rewriting. Existing label size and number-tree limits still apply."
 
 [[feature]]
 id = "organize.page-boxes"
@@ -6050,8 +6050,8 @@ milestone = "M8"
 status = "shipped"
 commands = ["protect.remove_hidden"]
 tools = ["doc_hidden_info", "doc_remove_hidden"]
-evidence = ["crates/redact/src/tests.rs::hidden_information_is_counted_and_removed", "crates/ui-egui/tests/it/redact.rs::removing_hidden_information_and_sanitizing", "crates/automation/tests/it/automation.rs::removing_hidden_information_through_tools", "crates/redact/src/tests.rs::removed_links_and_comments_leave_the_structure_tree_and_the_saved_file"]
-notes = "metadata, attachments, comments, form fields (flattened), hidden text, hidden layers, bookmarks, links/actions/scripts (with the structure tree's references to removed links and comments, #2447), private data; overlapping objects and cropped content pending"
+evidence = ["crates/redact/src/tests.rs::hidden_information_is_counted_and_removed", "crates/ui-egui/tests/it/redact.rs::removing_hidden_information_and_sanitizing", "crates/automation/tests/it/automation.rs::removing_hidden_information_through_tools", "crates/redact/src/tests.rs::removed_links_and_comments_leave_the_structure_tree_and_the_saved_file", "crates/redact/src/tests.rs::page_thumbnails_go_with_private_data_and_sanitize"]
+notes = "metadata, attachments, comments, form fields (flattened), hidden text, hidden layers, bookmarks, links/actions/scripts (with the structure tree's references to removed links and comments, #2447), private data (page thumbnails included, #6749); overlapping objects and cropped content pending"
 
 [[feature]]
 id = "protect.sanitize"
@@ -10701,3 +10701,15 @@ commands = ["help.connect_ai"]
 tools = ["doc_create", "page_add_text", "render_preview", "doc_save"]
 evidence = ["crates/engine/src/ai_connect.rs::json_names_the_program_and_confines_it_to_the_folder", "crates/engine/src/ai_connect.rs::claude_code_quotes_paths_for_each_shell", "apps/pdfcraft-cli/tests/it/mcp_setup.rs::printed_settings_start_a_confined_server_that_builds_a_pdf", "crates/ui-egui/tests/it/ai_connect.rs::connect_ai_shows_settings_for_the_chosen_folder_and_copies_them"]
 notes = "Help > Connect AI assistants... and `pdfcraft-cli mcp-setup` show Claude Desktop, Claude Code and generic mcpServers settings for the installed pdfcraft-cli, confined to one chosen folder for reads and writes. Lion PDF never starts the server or edits another app's settings. The server identifies as Lion PDF and its instructions describe building a PDF; docs/skills/lion-pdf/SKILL.md is an agent skill for the same workflow."
+
+[[feature]]
+id = "form.copy-paste-fields"
+title = "Copy and paste fields"
+area = "F"
+tier = "P1"
+milestone = "M6"
+status = "shipped"
+commands = ["form.prepare", "edit.copy"]
+tools = ["form_copy_field"]
+evidence = ["crates/forms/src/tests.rs::copying_a_field_makes_an_independent_field", "crates/forms/src/tests.rs::a_pasted_field_does_not_share_its_look_with_the_source", "crates/forms/src/tests.rs::a_transparent_borderless_multiline_field_pastes_onto_another_page_as_it_was", "crates/ui-egui/tests/it/prepare.rs::copying_and_pasting_the_selected_fields", "crates/ui-egui/tests/it/prepare.rs::pasting_other_text_does_not_paste_the_copied_fields", "crates/ui-egui/tests/it/prepare.rs::a_paste_on_a_turned_page_moves_right_and_down_as_shown", "crates/automation/tests/it/automation.rs::copying_a_field_through_tools"]
+notes = "Prepare a form: Copy (Edit menu or ⌘C) takes the selected fields, Paste (⌘V) adds them on the current page as fields of their own (next free name, own value, own appearance streams, flags and look kept), one step right and down as shown on their own page, in place on another (#1571). Paste brings the fields back only while the clipboard still holds their copy. Copies are taken at paste time, by name, and only within the same document: no Cut, and pasting into another PDF is not supported yet (#2543)"

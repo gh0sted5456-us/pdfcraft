@@ -316,3 +316,39 @@ fn export_to_word_html_and_rtf() {
     }
     assert!(std::fs::read_to_string(dir.join("e.html")).unwrap().contains("Exported words"));
 }
+
+#[test]
+fn selected_page_comparison_excludes_other_pages_in_the_classic_dialog() {
+    let s = Session::new();
+    let old = s.create_from_text("old", "First page alpha\u{c}Second page 900").unwrap().to_vec();
+    let new = s.create_from_text("new", "First page beta\u{c}Second page 950").unwrap().to_vec();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.open_bytes("old.pdf", None, old.clone()).unwrap();
+        app.open_bytes("new.pdf", None, new.clone()).unwrap();
+        app
+    });
+    h.run_steps(4);
+    assert!(h.state_mut().execute("doc.compare"));
+    h.run_steps(2);
+    let pages = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Pages");
+    pages.focus();
+    pages.type_text("2");
+    h.run_steps(2);
+    h.get_by_label("Compare").click();
+    h.run_steps(3);
+    let compared = h.state().compare.as_ref().unwrap();
+    assert_eq!(compared.pages, [1]);
+    assert_eq!((compared.result.old_words, compared.result.new_words), (3, 3));
+    assert_eq!(compared.result.changes.len(), 1);
+    assert!(compared.result.changes.iter().all(|change| change.old.page == 1 && change.new.page == 1));
+    assert!(compared.visual.iter().all(|(page, _)| *page == 1));
+    assert_eq!(h.state().toast.as_ref().unwrap().0, "1 difference found");
+    h.get_by_label("Mark as comments").click();
+    h.run_steps(3);
+    let id = h.state().active_ids().unwrap().1;
+    let doc = h.state().session.get(id).unwrap();
+    assert_eq!(doc.info.annotations.len(), 1);
+    assert!(doc.info.annotations.iter().all(|annotation| annotation.page == 1));
+}

@@ -1,10 +1,7 @@
 name: Fork installer release
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  # Runic releases use the reviewed tag workflow; keep this legacy path manual.
   workflow_dispatch:
 
 permissions:

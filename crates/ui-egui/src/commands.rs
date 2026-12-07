@@ -94,7 +94,11 @@ impl PdfCraftApp {
             || spec.needs == commands::Needs::Redo && self.open_box_can_redo())
             && (spec.id != "edit.copy"
                 || self.active.and_then(|i| self.views.get(i)).is_some_and(|v| {
-                    !v.organize && (v.all_text || v.selection_waits_for_text().is_some() || v.selected_text().is_some_and(|t| !t.is_empty()))
+                    !v.organize
+                        && (self.is_preparing() && v.prepare.selected.is_some()
+                            || v.all_text
+                            || v.selection_waits_for_text().is_some()
+                            || v.selected_text().is_some_and(|t| !t.is_empty()))
                 }))
             && (spec.needs != commands::Needs::TwoPageView || self.active.and_then(|i| self.views.get(i)).is_some_and(crate::DocView::cover_applies))
             && match spec.id {
@@ -655,7 +659,7 @@ impl PdfCraftApp {
             }
             "edit.copy" => {
                 if let (Some(i), Some(ctx)) = (active, self.ctx.clone()) {
-                    return Some(self.copy_selected_text(i, &ctx));
+                    return Some(if self.is_preparing() { self.copy_prepared_fields(i, &ctx) } else { self.copy_selected_text(i, &ctx) });
                 }
                 return Some(false);
             }

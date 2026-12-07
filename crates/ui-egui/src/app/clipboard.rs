@@ -45,6 +45,30 @@ impl PdfCraftApp {
         false
     }
 
+    /// Copy fields through the existing menu/keyboard path, leaving text editors in control of their own clipboard.
+    pub(crate) fn copy_prepared_fields(&mut self, i: usize, ctx: &egui::Context) -> bool {
+        let Some(id) = self.views.get(i).map(|v| v.id) else { return false };
+        if !self.may_copy(id) {
+            return false;
+        }
+        let form = self.session.get(id).map(|d| d.form.clone()).unwrap_or_default();
+        let Some(names) = crate::prepare::copy_selected(&mut self.views[i].prepare, &form) else { return false };
+        // A pending whole-document copy must not replace this newer clipboard content.
+        self.document_copy = None;
+        ctx.copy_text(names);
+        true
+    }
+
+    fn paste_prepared_fields(&mut self, i: usize, text: Option<&str>) {
+        let Some(view) = self.views.get_mut(i) else { return };
+        let Some(doc) = self.session.get(view.id) else { return };
+        if !crate::prepare::pastes_fields(&view.prepare, text) || !doc.allows_modification() {
+            return;
+        }
+        if let Some(edit) = crate::prepare::paste_copied(view, &doc.form, &doc.info.pages) {
+            view.pending_edit = Some(edit);
+        }
+    }
     /// ⌘C / ⌘X / ⌘V copy, cut and paste text, images or comments on canvas (unless a text field
     /// has focus, or something is over the pages). With no text selected, ⌘C copies the selected
     /// comments, each with its replies.
@@ -61,7 +85,7 @@ impl PdfCraftApp {
                 })
                 .collect()
         });
-        let free = self.dialog.is_none() && !self.palette_open && !self.page_keys.over() && !ctx.egui_wants_keyboard_input() && !self.is_preparing();
+        let free = self.dialog.is_none() && !self.palette_open && !self.page_keys.over() && !ctx.egui_wants_keyboard_input();
         if !free || self.views.get(i).is_some_and(|v| v.forms.focus.is_some() || v.organize) {
             self.receive_pastes(i, pastes, false);
             return;
@@ -72,6 +96,17 @@ impl PdfCraftApp {
             || ctx.input_mut(|input| input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::X)));
         let paste = ctx.input_mut(|input| input.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::V)));
 
+        if self.is_preparing() {
+            if copy {
+                self.copy_prepared_fields(i, ctx);
+            }
+            for received in pastes {
+                if let ClipboardPaste::Text(text) = received {
+                    self.paste_prepared_fields(i, Some(&text));
+                }
+            }
+            return;
+        }
         // Objects selected together in Edit a PDF take ⌘C and ⌘X.
         let objects = (copy || cut) && self.quick_tool == QuickTool::EditText && self.views.get(i).is_some_and(|v| v.objects.count() > 0);
         if objects {

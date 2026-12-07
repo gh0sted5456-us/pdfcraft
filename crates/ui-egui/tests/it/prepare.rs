@@ -2182,3 +2182,195 @@ fn no_rotate_widgets_fill_select_move_resize_and_nudge_where_drawn() {
         assert_eq!(app.views[0].flash.as_ref().map(|(_, r, _)| *r), Some(want), "the Fields panel flashes the drawn box");
     }
 }
+
+/// The form fixture with a check box `consent` (checked) and a drop-down `shade` (green) added,
+/// preparing the form through the existing keyboard/menu clipboard path.
+fn copy_paste_harness() -> (Harness<'static, PdfCraftApp>, Vec<String>) {
+    copy_paste_harness_turned(0)
+}
+
+/// [`copy_paste_harness`] with page 1 turned by `degrees`.
+fn copy_paste_harness_turned(degrees: i64) -> (Harness<'static, PdfCraftApp>, Vec<String>) {
+    use pdfcraft_engine::{Edit, FieldValue, NewField, Session};
+    let mut session = Session::new();
+    let id = session.open("form.pdf", None, std::sync::Arc::new(include_bytes!("../data/form.pdf").to_vec()), None).unwrap();
+    let shade = NewField::Combo { options: vec!["red".to_string(), "green".to_string()], editable: false };
+    for edit in [
+        Edit::AddField { page: 0, rect: [20.0, 280.0, 50.0, 310.0], kind: NewField::CheckBox, name: Some("consent".into()) },
+        Edit::SetFieldValue { name: "consent".into(), value: FieldValue::Check(true) },
+        Edit::AddField { page: 0, rect: [80.0, 290.0, 200.0, 310.0], kind: shade, name: Some("shade".into()) },
+        Edit::SetFieldValue { name: "shade".into(), value: FieldValue::Choice(vec!["green".into()]) },
+    ] {
+        session.apply(id, edit).unwrap();
+    }
+    if degrees != 0 {
+        session.apply(id, Edit::RotatePages { pages: vec![0], degrees }).unwrap();
+    }
+    let bytes = session.save_bytes(id).unwrap().as_ref().clone();
+    let mut h = harness_with("form.pdf", bytes);
+    assert!(h.state_mut().execute("form.prepare"));
+    h.run_steps(2);
+    let before = names(&h);
+    (h, before)
+}
+
+/// Selects `consent` and `shade` and copies them with the Copy key.
+fn copy_two_fields(h: &mut Harness<'static, PdfCraftApp>) {
+    {
+        let p = &mut h.state_mut().views[0].prepare;
+        p.selected = Some(("consent".into(), 0));
+        p.also = vec![("shade".into(), 0)];
+    }
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+}
+
+#[test]
+fn copying_and_pasting_the_selected_fields() {
+    use pdfcraft_engine::{Edit, FieldValue};
+    let (mut h, before) = copy_paste_harness();
+    copy_two_fields(&mut h);
+    assert!(h.state().menu_state(&h.ctx, &craft_menu::CommandRef::new("edit.paste")).enabled, "Copy enables Paste for the selected fields");
+    h.event(egui::Event::Paste("consent\nshade".into()));
+    h.run_steps(3);
+    let form = h.state().session.get(h.state().views[0].id).unwrap().form.as_ref().clone();
+    let added: Vec<_> = form.iter().filter(|f| !before.contains(&f.name)).collect();
+    assert_eq!(added.len(), 2, "one copy of each selected field, nothing else: {:?}", names(&h));
+    for (source, copy) in [("consent", added[0]), ("shade", added[1])] {
+        let s = form.iter().find(|f| f.name == source).unwrap();
+        assert_eq!((copy.kind, &copy.value, &copy.options), (s.kind, &s.value, &s.options), "{source} → {}", copy.name);
+        let (a, b) = (s.widgets[0].rect, copy.widgets[0].rect);
+        assert_eq!((copy.widgets.len(), copy.widgets[0].page), (1, Some(0)));
+        let moved = [b[0] - a[0], b[1] - a[1], b[2] - a[2], b[3] - a[3]];
+        assert!(moved.iter().zip([18.0, -18.0, 18.0, -18.0]).all(|(m, e)| (m - e).abs() < 0.01), "{source}: same size, moved {moved:?}");
+    }
+    assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().can_undo(), Some("Paste fields"));
+    let pasted: Vec<_> = added.iter().map(|f| (f.name.clone(), 0)).collect();
+    let prep = &h.state().views[0].prepare;
+    assert_eq!(prep.selected.iter().chain(&prep.also).cloned().collect::<Vec<_>>(), pasted, "the copies are selected");
+    // The copies are fields of their own: changing one leaves its original alone.
+    assert!(h.state_mut().apply_edit(Edit::SetFieldValue { name: added[0].name.clone(), value: FieldValue::Check(false) }));
+    let s = h.state();
+    let doc = s.session.get(s.views[0].id).unwrap();
+    let value = |name: &str| doc.form.iter().find(|f| f.name == name).unwrap().value.clone();
+    assert_eq!(value("consent"), form.iter().find(|f| f.name == "consent").unwrap().value);
+    assert_ne!(value(&added[0].name), value("consent"));
+    // A second paste lands one step further.
+    let again = names(&h);
+    h.event(egui::Event::Paste("consent\nshade".into()));
+    h.run_steps(3);
+    let s = h.state();
+    let form = &s.session.get(s.views[0].id).unwrap().form;
+    let second: Vec<_> = form.iter().filter(|f| !again.contains(&f.name)).collect();
+    let consent = form.iter().find(|f| f.name == "consent").unwrap().widgets[0].rect;
+    assert_eq!(second.len(), 2, "{:?}", names(&h));
+    assert!((second[0].widgets[0].rect[0] - consent[0] - 36.0).abs() < 0.01, "{:?}", second[0].widgets[0].rect);
+}
+
+#[test]
+fn pasting_other_text_does_not_paste_the_copied_fields() {
+    let (mut h, before) = copy_paste_harness();
+    copy_two_fields(&mut h);
+    // Text copied in another app since: Paste brings that text, not the fields.
+    h.event(egui::Event::Paste("hello from another app".into()));
+    h.run_steps(3);
+    assert_eq!(names(&h), before, "stale copied fields were pasted");
+}
+
+#[test]
+fn pasting_under_a_dialog_does_nothing() {
+    let (mut h, before) = copy_paste_harness();
+    copy_two_fields(&mut h);
+    h.state_mut().execute("help.about");
+    h.run_steps(2);
+    assert_eq!(h.state().dialog, Some(Dialog::About), "the About dialog is open");
+    h.event(egui::Event::Paste("consent\nshade".into()));
+    h.run_steps(3);
+    assert_eq!(names(&h), before, "Paste under a dialog pasted fields behind it");
+}
+
+/// Review of #8604: with only the view turned (View ▸ Rotate View, the page's `/Rotate` left
+/// alone), a paste still lands right and down on screen.
+#[test]
+fn a_paste_in_a_turned_view_moves_right_and_down_as_shown() {
+    let (mut h, before) = copy_paste_harness();
+    h.state_mut().views[0].rotation = 180;
+    copy_two_fields(&mut h);
+    h.event(egui::Event::Paste("consent\nshade".into()));
+    h.run_steps(3);
+    let s = h.state();
+    let form = &s.session.get(s.views[0].id).unwrap().form;
+    let copy = form.iter().find(|f| !before.contains(&f.name)).unwrap();
+    let source = form.iter().find(|f| f.name == "consent").unwrap();
+    let (a, b) = (source.widgets[0].rect, copy.widgets[0].rect);
+    let moved = [b[0] - a[0], b[1] - a[1]];
+    assert!((moved[0] + 18.0).abs() < 0.01 && (moved[1] - 18.0).abs() < 0.01, "{moved:?}");
+}
+
+/// Review of #8604: a copied radio button deleted from its group's front still pastes as
+/// itself, not as the button that took its place in the list.
+#[test]
+fn a_paste_after_a_widget_is_deleted_copies_the_same_button() {
+    use pdfcraft_engine::{Edit, NewField};
+    let (mut h, _) = copy_paste_harness();
+    for (x, export) in [(220.0, "a"), (260.0, "b"), (300.0, "c")] {
+        let kind = NewField::Radio { group: Some("cup".into()), export: export.into() };
+        assert!(h.state_mut().apply_edit(Edit::AddField { page: 0, rect: [x, 280.0, x + 20.0, 300.0], kind, name: Some("cup".into()) }));
+    }
+    let exports = |h: &Harness<'static, PdfCraftApp>, name: &str| -> Vec<String> {
+        let s = h.state();
+        let f = s.session.get(s.views[0].id).unwrap().form.iter().find(|f| f.name == name).cloned().unwrap();
+        f.widgets.iter().filter_map(|w| w.on_state.clone()).collect()
+    };
+    assert_eq!(exports(&h, "cup"), ["a", "b", "c"]);
+    h.state_mut().views[0].prepare.selected = Some(("cup".into(), 1));
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+    assert!(h.state_mut().apply_edit(Edit::DeleteWidget { name: "cup".into(), widget: 0 }));
+    let before = names(&h);
+    h.event(egui::Event::Paste("cup".into()));
+    h.run_steps(3);
+    let copy = names(&h).into_iter().find(|n| !before.contains(n)).expect("a copy was pasted");
+    assert_eq!(exports(&h, &copy), ["b"], "the copy is of the button that was copied");
+}
+
+#[test]
+fn a_paste_on_a_turned_page_moves_right_and_down_as_shown() {
+    let (mut h, before) = copy_paste_harness_turned(180);
+    copy_two_fields(&mut h);
+    h.event(egui::Event::Paste("consent\nshade".into()));
+    h.run_steps(3);
+    let s = h.state();
+    let form = &s.session.get(s.views[0].id).unwrap().form;
+    let copy = form.iter().find(|f| !before.contains(&f.name)).unwrap();
+    let source = form.iter().find(|f| f.name == "consent").unwrap();
+    let (a, b) = (source.widgets[0].rect, copy.widgets[0].rect);
+    // Upside down, right and down on screen is left and up in the page's own space.
+    let moved = [b[0] - a[0], b[1] - a[1]];
+    assert!((moved[0] + 18.0).abs() < 0.01 && (moved[1] - 18.0).abs() < 0.01, "{moved:?}");
+}
+
+/// Edit-menu Copy and Paste use the same prepared-field clipboard path as the keyboard.
+#[test]
+fn the_existing_edit_menu_copies_and_pastes_prepared_fields() {
+    let (mut h, before) = copy_paste_harness();
+    h.state_mut().views[0].prepare.selected = Some(("consent".into(), 0));
+    let ctx = h.ctx.clone();
+    let command = |id| craft_menu::CommandRef::new(id);
+    assert!(h.state().menu_state(&ctx, &command("edit.copy")).enabled);
+    assert!(!h.state().menu_state(&ctx, &command("edit.paste")).enabled);
+    h.state_mut().run_menu_command(&ctx, &command("edit.copy"));
+    h.run_steps(2);
+    assert!(h.state().menu_state(&ctx, &command("edit.paste")).enabled);
+    assert!(!h.state().menu_state(&ctx, &command("edit.cut")).enabled);
+    h.state_mut().run_menu_command(&ctx, &command("edit.paste"));
+    h.step();
+    assert!(crate::support::asked_for_the_clipboard(&h));
+    h.event(egui::Event::Paste("consent".into()));
+    h.run_steps(3);
+    assert_eq!(names(&h).len(), before.len() + 1);
+    assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().can_undo(), Some("Paste field"));
+    assert!(h.state_mut().execute("edit.undo"));
+    h.run_steps(2);
+    assert_eq!(names(&h), before, "one undo removes the pasted field");
+}

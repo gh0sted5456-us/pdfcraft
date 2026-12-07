@@ -18,6 +18,8 @@ use crate::page_router::{Hit, Owner, PagePress};
 use crate::theme;
 use crate::widgets;
 
+mod clip;
+pub(crate) use clip::{copy_selected, paste_copied, pastes_fields};
 mod draft;
 mod properties;
 mod tabs;
@@ -157,6 +159,10 @@ pub struct PrepareView {
     pub also: Vec<(String, usize)>,
     /// Select the field an Add field edit creates (the form's length before it).
     pub select_added: Option<usize>,
+    select_pasted: Option<usize>,
+    copied: Vec<(String, Option<pdfcraft_cos::ObjRef>)>,
+    clip: String,
+    pastes: std::collections::HashMap<usize, u32>,
     grab: Option<(usize, Grab, Pos2)>,
     marquee_before: Option<Vec<(String, usize)>>,
     /// Escape ends egui's drag too; ignore its release until the mouse is up.
@@ -164,6 +170,10 @@ pub struct PrepareView {
 }
 
 impl PrepareView {
+    pub(crate) fn has_copied_fields(&self) -> bool {
+        !self.copied.is_empty()
+    }
+
     /// Cancel a preparation marquee without injecting the terminal pointer release that Escape does.
     pub(crate) fn cancel_pointer_gesture(&mut self) {
         cancel_marquee(self);
@@ -844,6 +854,11 @@ pub(crate) fn keys(ctx: &egui::Context, keys: PageKeys, view: &mut DocView) {
 /// After an Add field edit: select the new field (the form's last).
 pub(crate) fn after_refresh(view: &mut DocView, form: &[FormField]) {
     view.prepare.also.retain(|(name, wi)| form.iter().any(|f| &f.name == name && *wi < f.widgets.len()));
+    if let Some(added) = view.prepare.select_pasted.take().and_then(|n| form.get(n..)).filter(|a| !a.is_empty()) {
+        let mut keys = added.iter().flat_map(|f| (0..f.widgets.len()).map(|wi| (f.name.clone(), wi)));
+        view.prepare.selected = keys.next();
+        view.prepare.also = keys.collect();
+    }
     if let Some(n) = view.prepare.select_added.take() {
         if form.len() > n
             && let Some(f) = form.last()

@@ -104,10 +104,18 @@ jobs:
             cargo xtask $gate
             if ($LASTEXITCODE) { throw "$gate failed" }
           }
-          cargo clippy --release --locked --target x86_64-pc-windows-msvc -p pdfcraft -p pdfcraft-ui-egui -p pdfcraft-engine -p pdfcraft-platform -p pdfcraft-cli -p pdfcraft-automation --all-targets -- -D warnings
+          cargo clippy --release --locked --target x86_64-pc-windows-msvc -p pdfcraft -p pdfcraft-ui-egui -p pdfcraft-engine -p pdfcraft-platform -p pdfcraft-cli -p pdfcraft-automation -p pdfcraft-forms -p pdfcraft-redact -p pdfcraft-organize -p pdfcraft-xfa -p pdfcraft-edit -p pdfcraft-render --all-targets -- -D warnings
           if ($LASTEXITCODE) { throw 'Strict Clippy failed' }
           cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-platform
           if ($LASTEXITCODE) { throw 'Windows platform regressions failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-forms -p pdfcraft-redact -p pdfcraft-organize -p pdfcraft-xfa -p pdfcraft-edit -p pdfcraft-engine -p pdfcraft-automation -p pdfcraft-ui-egui -p pdfcraft-render --lib
+          if ($LASTEXITCODE) { throw 'Document and workflow library regressions failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-automation --test it
+          if ($LASTEXITCODE) { throw 'Automation regressions failed' }
+          foreach ($suite in @('prepare::','compare::','commands::')) {
+            cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-ui-egui --test it $suite
+            if ($LASTEXITCODE) { throw "Classic UI regressions failed: $suite" }
+          }
       - name: Build and inspect Windows packages
         shell: pwsh
         run: |
@@ -148,8 +156,10 @@ jobs:
           $script = Join-Path $smoke 'steps.json'
           $steps | ConvertTo-Json -Depth 6 | Set-Content $script
           $cli = Join-Path $runtime 'pdfcraft-cli.exe'
-          & $cli run --script $script --root $smoke --report (Join-Path $smoke 'report.json')
+          & $cli run --script $script --root $smoke --report > (Join-Path $smoke 'report.json')
           if ($LASTEXITCODE) { throw 'Native document round trip failed' }
+          $report = Get-Content (Join-Path $smoke 'report.json') -Raw | ConvertFrom-Json
+          if (-not $report.ok -or $report.steps.Count -ne 7 -or @($report.steps | Where-Object status -ne 'ok').Count) { throw 'Incomplete native round trip report' }
           $text = & $cli text $rotated
           if ($LASTEXITCODE -or ($text -join "`n") -notmatch 'Runic GitHub release verification\.' -or (Get-Item $png).Length -lt 1000) { throw 'Saved/rendered PDF content failed verification' }
           git diff --exit-code

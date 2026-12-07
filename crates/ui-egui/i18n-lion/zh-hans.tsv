@@ -8,3 +8,6 @@
 	Duplicate pages with new field names	使用新字段名复制页面
 	Latin (accented)	拉丁字母（带重音）
 	Correct scans…	校正扫描件…
+
+# Existing pinned craft-i18n translation with the application name updated.
+	This field's font can't draw “{c}” ({code}), so Runic shows ? in its place. The value is saved, and other PDF viewers redraw the field from it.	此字段的字体无法显示“{c}”（{code}），Runic 会在该处显示 ?。值已保存，其他 PDF 阅读器会根据该值重新绘制此字段。

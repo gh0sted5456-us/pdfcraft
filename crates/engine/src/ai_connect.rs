@@ -139,10 +139,10 @@ mod tests {
 
     #[test]
     fn claude_code_quotes_paths_for_each_shell() {
-        let c = Connection::new("/Applications/Runic.app/Contents/MacOS/pdfcraft-cli", "/Users/me/it's here");
+        let c = Connection::new("/Applications/Runic Test.app/Contents/MacOS/pdfcraft-cli", "/Users/me/it's here");
         assert_eq!(
             c.claude_code(Shell::Posix),
-            "claude mcp add --scope user lion-pdf -- '/Applications/Runic.app/Contents/MacOS/pdfcraft-cli' mcp \
+            "claude mcp add --scope user lion-pdf -- '/Applications/Runic Test.app/Contents/MacOS/pdfcraft-cli' mcp \
              --automation-read-root '/Users/me/it'\\''s here' --automation-write-root '/Users/me/it'\\''s here'"
         );
         let w = Connection::new(r"C:\Program Files\Runic\pdfcraft-cli.exe", r"D:\pdfs");

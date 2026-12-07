@@ -507,6 +507,13 @@ impl PdfCraftApp {
                 // macOS ⌘W closes the window when no document is open (#869).
                 "file.close" if !has_doc && crate::commands::mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32") => true,
                 "edit.copy" if organize => enabled_id("page.copy"),
+                "edit.copy" if self.is_preparing() && view.is_some_and(|v| v.prepare.selected.is_some()) => {
+                    doc.is_some_and(pdfcraft_engine::Document::allows_copying)
+                }
+                CUT if self.is_preparing() => false,
+                PASTE if self.is_preparing() => {
+                    view.is_some_and(|v| v.prepare.has_copied_fields()) && doc.is_some_and(pdfcraft_engine::Document::allows_modification)
+                }
                 "edit.copy" if view.is_some_and(|v| v.picked_image.is_some()) => {
                     self.active_ids().and_then(|(_, id)| self.session.get(id)).is_some_and(|d| d.allows_copying())
                 }

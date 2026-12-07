@@ -368,6 +368,13 @@ pub enum Edit {
         name: String,
         pages: Vec<usize>,
     },
+    /// Copy selected widgets as a new, independently named field.
+    PasteField {
+        name: String,
+        widgets: Vec<usize>,
+        page: usize,
+        offset: [f64; 2],
+    },
     DeleteField {
         name: String,
     },

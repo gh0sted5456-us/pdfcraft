@@ -1,6 +1,9 @@
 # Exercise the actual publication step entirely in memory: no network, files or installation.
 $ErrorActionPreference = 'Stop'
 $workflow = Join-Path $PSScriptRoot '../../.github/workflows/fork-release.yml'
+if ((Get-Content -LiteralPath $workflow -Raw) -match '(?m)^  workflow_run:') {
+  throw 'The legacy release must not publish another version after Runic main CI'
+}
 $inPublish = $false; $capture = $false; $code = @()
 foreach ($line in Get-Content -LiteralPath $workflow) {
   if ($line -eq '      - name: Publish verified fork assets') { $inPublish = $true; continue }
