@@ -2244,6 +2244,10 @@ fn fax_prepares_selected_pages_for_online_upload_and_excludes_ordinary_printers(
     crate::support::wait_until(&mut h, "missing fax queue", |app| !app.print_draft.printers_loading);
     h.run_steps(2);
     h.get_by_label_contains("No fax queue found");
+    assert!(
+        h.query_by_label_contains("No printers found.").is_none(),
+        "Fax guidance must not also show the ordinary-printer notice that widens and clips the preview"
+    );
     assert!(h.state().print_draft.printer.is_none());
 }
 
