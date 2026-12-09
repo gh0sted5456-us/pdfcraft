@@ -15,7 +15,7 @@ jobs:
   windows:
     if: github.repository == 'gh0sted5456-us/pdfcraft'
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     permissions:
       contents: write
     env:
@@ -100,6 +100,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           . ./packaging/windows/ci-file-owner.ps1
           ./packaging/windows/test-runic-tag.ps1
+          ./packaging/windows/test-project-inputs.ps1
           cargo fmt --all --check
           if ($LASTEXITCODE) { throw 'Formatting failed' }
           foreach ($gate in @('assets','layers','parity')) {
@@ -110,19 +111,36 @@ jobs:
           if ($LASTEXITCODE) { throw 'Strict Clippy failed' }
           cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-platform
           if ($LASTEXITCODE) { throw 'Windows platform regressions failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft --bin pdfcraft
+          if ($LASTEXITCODE) { throw 'Desktop updater regressions failed' }
           cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-forms -p pdfcraft-redact -p pdfcraft-organize -p pdfcraft-xfa -p pdfcraft-edit -p pdfcraft-engine -p pdfcraft-automation -p pdfcraft-ui-egui -p pdfcraft-render --lib
           if ($LASTEXITCODE) { throw 'Document and workflow library regressions failed' }
           cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-automation --test it
           if ($LASTEXITCODE) { throw 'Automation regressions failed' }
-          foreach ($suite in @('prepare::','compare::','commands::')) {
-            cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-ui-egui --test it $suite
+          foreach ($suite in @('prepare::','compare::','commands::','updates::','print::','pickers::')) {
+            # Print integration touches shared Windows driver discovery even with mock spoolers.
+            $testArgs = if ($suite -eq 'print::') { @('--','--test-threads=1') } else { @() }
+            cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-ui-egui --test it $suite @testArgs
             if ($LASTEXITCODE) { throw "Classic UI regressions failed: $suite" }
           }
+          ./packaging/windows/test-ui-build-inputs.ps1 -FingerprintRoot (Join-Path $env:CARGO_BUILD_BUILD_DIR 'x86_64-pc-windows-msvc/debug/.fingerprint')
       - name: Build and inspect Windows packages
         shell: pwsh
         run: |
           ./packaging/windows/package.ps1 -Arch x64
           if ($LASTEXITCODE) { throw 'Windows packaging failed' }
+          $msi = Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64.msi"
+          Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$env:PDFCRAFT_VERSION-windows-x64.msi") -Destination $msi
+          ./packaging/windows/package-setup.ps1 -MainInstaller $msi -Online
+          $env:PDFCRAFT_SETUP_MSI = $msi
+          cargo clippy --release --locked --target x86_64-pc-windows-msvc -p pdfcraft-printer --bin pdfcraft-printer-setup --features desktop-only -- -D warnings
+          if ($LASTEXITCODE) { throw 'MSI update bootstrapper Clippy failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-printer --bin pdfcraft-printer-setup --features desktop-only
+          if ($LASTEXITCODE) { throw 'MSI update bootstrapper regressions failed' }
+          Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$env:PDFCRAFT_VERSION-with-printer-x64.exe") -Destination (Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64-setup.exe")
+          $setup = Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64-setup.exe"
+          $identity = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
+          if ($identity.ProductName -cne 'Runic' -or $identity.FileVersion -cne $env:PDFCRAFT_VERSION) { throw 'Incorrect setup product identity/version' }
       - name: Verify extracted package and native PDF round trip
         shell: pwsh
         run: |
@@ -171,12 +189,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $version = $env:PDFCRAFT_VERSION
-          foreach ($suffix in @('.msi','-portable.zip')) {
+          foreach ($suffix in @('-portable.zip')) {
             Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$version-windows-x64$suffix") -Destination (Join-Path $env:DIST "Runic-$version-windows-x64$suffix")
           }
           [ordered]@{product='Runic';version=$version;tag=$env:GITHUB_REF_NAME;source_commit=$env:GITHUB_SHA;rust=(rustc --version);font_commit='b076417b5880bd4154bd22f00695b1d28c6bea83';translation_commit=(Get-Content craft-i18n.rev -Raw).Trim();run="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID";unsigned=$true;native_pdf_round_trip='passed';platform='Windows x64'} | ConvertTo-Json | Set-Content (Join-Path $env:DIST 'BUILD-INFO.json')
           $checksumFiles = @(Get-ChildItem -LiteralPath $env:DIST -File | Sort-Object Name)
-          $payloadNames = @("Runic-$version-windows-x64.msi","Runic-$version-windows-x64-portable.zip",'BUILD-INFO.json')
+          $payloadNames = @("Runic-$version-windows-x64.msi","Runic-$version-windows-x64-portable.zip","Runic-$version-windows-x64-setup.exe",'BUILD-INFO.json')
           if (Compare-Object ($checksumFiles.Name | Sort-Object) ($payloadNames | Sort-Object)) { throw 'Unexpected checksum payload' }
           $checksumFiles | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content (Join-Path $env:DIST 'SHA256SUMS.txt') -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -204,7 +222,7 @@ jobs:
           }
           Assert-Tag
           $files = @(Get-ChildItem -LiteralPath $env:DIST -File)
-          $expected = @("Runic-$version-windows-x64.msi","Runic-$version-windows-x64-portable.zip",'BUILD-INFO.json','SHA256SUMS.txt')
+          $expected = @("Runic-$version-windows-x64.msi","Runic-$version-windows-x64-portable.zip","Runic-$version-windows-x64-setup.exe",'BUILD-INFO.json','SHA256SUMS.txt')
           if (Compare-Object ($files.Name | Sort-Object) ($expected | Sort-Object)) { throw 'Unexpected release file inventory' }
           gh release create $tag --repo $env:GITHUB_REPOSITORY --target $head --verify-tag --title "Runic $version" --notes-file "docs/releases/$version.md" --draft @($files.FullName)
           if ($LASTEXITCODE) { throw 'Draft release upload failed' }

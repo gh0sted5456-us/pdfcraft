@@ -54,7 +54,11 @@ function Set-ProjectBuildEnvironment([string] $SourceRoot, [switch] $WithoutCraf
       }
       if (-not $accepted) {
         $candidate = Resolve-ProjectPhysicalPath (Join-Path $project $defaults[$name])
-        if (-not $candidate.StartsWith($project.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Default output escapes the owned project: $name" }
+        $ownedDefault = @($allowed | Where-Object {
+          $root = Resolve-ProjectPhysicalPath $_
+          $candidate -eq $root -or $candidate.StartsWith($root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+        })
+        if (-not $ownedDefault.Count) { throw "Default output escapes the owned project and cache roots: $name" }
       }
       if ([IO.Path]::GetPathRoot($candidate) -notin $routing.activeDriveRoots) { throw "Output path resolves outside the active drives: $name" }
       New-Item -ItemType Directory -Path $candidate -Force | Out-Null

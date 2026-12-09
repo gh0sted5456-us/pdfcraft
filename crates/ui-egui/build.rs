@@ -123,7 +123,10 @@ fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
     let _ = std::fs::create_dir_all(&out_dir);
     let overlay = |code: &str| -> Option<(std::path::PathBuf, String)> {
         let p = dir.join(format!("{code}.tsv"));
-        println!("cargo::rerun-if-changed={}", p.display());
+        // The directory already tracks new overlays; a missing watched file always reruns Cargo.
+        if p.is_file() {
+            println!("cargo::rerun-if-changed={}", p.display());
+        }
         let text = std::fs::read_to_string(&p).ok()?;
         Some((p, text))
     };
