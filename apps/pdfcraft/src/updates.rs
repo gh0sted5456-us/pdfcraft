@@ -1,4 +1,4 @@
-//! Asks GitHub for the latest PdfCraft release (Help ▸ Check for updates, issue #28).
+//! Asks GitHub for the latest Runic release (Help ▸ Check for updates, issue #28).
 
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ pub fn latest_release() -> Result<Release, String> {
     let mut response = agent
         .get(LATEST)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", concat!("PdfCraft/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("Runic/", env!("CARGO_PKG_VERSION")))
         // Read error statuses ourselves: a 403 from GitHub usually means its anonymous
         // rate limit ran out, and the retry time rides along in a response header.
         .config()
@@ -80,8 +80,11 @@ fn parse(body: &str) -> Result<Release, String> {
         .filter(|u| u.strip_prefix(RELEASES_PAGE).is_some_and(|rest| rest.starts_with('/') && !rest.contains(['?', '#', '\\'])))
         .unwrap_or(RELEASES_PAGE)
         .to_string();
-    let installer = if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        let name = format!("pdfcraft-{}-with-printer-x64.exe", pdfcraft_ui_egui::updates::version_name(&version));
+    let portable = pdfcraft_ui_egui::portable::current();
+    let installer = if cfg!(all(target_os = "windows", target_arch = "x86_64")) && portable.dir.is_none() && portable.unwritable.is_none() {
+        let display = pdfcraft_ui_egui::updates::version_name(&version);
+        // Only Runic's desktop bootstrapper implements this release's guarded MSI/restart handoff.
+        let name = format!("Runic-{display}-windows-x64-setup.exe");
         v["assets"].as_array().and_then(|assets| assets.iter().find_map(|asset| crate::update_download::installer(asset, &version, &name)))
     } else {
         None
@@ -128,6 +131,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_string_inside_a_private_json_key_is_not_release_metadata() {
+        let fake = serde_json::json!({"tag_name":"fork-v99.0.0","html_url":RELEASES_PAGE}).to_string();
+        let body = serde_json::json!({"$serde_json::private::RawValue":fake}).to_string();
+        assert!(parse(&body).is_err(), "only actual top-level release fields may select an update");
+    }
+
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    #[test]
+    fn only_the_runic_setup_is_selected_for_assisted_installation() {
+        let tag = "fork-v99.0.0";
+        let names = ["pdfcraft-99.0.0-with-printer-x64.exe", "Runic-99.0.0-windows-x64.msi", "Runic-99.0.0-windows-x64-setup.exe"];
+        let assets: Vec<_> = names.iter().map(|name| serde_json::json!({"name":name,"size":4,"digest":format!("sha256:{}", "a".repeat(64)),"browser_download_url":format!("{RELEASES_PAGE}/download/{tag}/{name}")})).collect();
+        let mut body = serde_json::json!({"tag_name":tag,"html_url":format!("{RELEASES_PAGE}/tag/{tag}"),"assets":assets});
+        assert_eq!(parse(&body.to_string()).unwrap().installer.unwrap().name, names[2]);
+        body["assets"] = serde_json::json!([assets[1]]);
+        assert!(parse(&body.to_string()).unwrap().installer.is_none());
+        body["assets"] = serde_json::json!([assets[0]]);
+        assert!(parse(&body.to_string()).unwrap().installer.is_none());
+    }
     /// Live: asks GitHub over TLS with the OS's roots (`cargo test -p pdfcraft -- --ignored`).
     #[test]
     #[ignore = "needs network access"]

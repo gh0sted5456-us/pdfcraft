@@ -1116,3 +1116,72 @@ fn files_written_from_an_attachment_tab_stay_inside_the_chosen_folder() {
         std::fs::remove_dir_all(dir.0.join("a")).unwrap();
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn attachment_zone_survives_parent_close_save_split_and_extract() {
+    let dir = AttachmentDir::new();
+    let outer = dir.0.join("mail.pdf");
+    let zone = b"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://mail.example/document\r\n";
+    let bytes = attachment_pdf("enclosed.pdf", &fixture(2));
+    std::fs::write(&outer, &bytes).unwrap();
+    std::fs::write(format!("{}:Zone.Identifier", outer.display()), zone).unwrap();
+    let mut h = harness(&[]);
+    h.state_mut().open_bytes("mail.pdf", Some(outer.to_string_lossy().into_owned()), bytes).unwrap();
+    let parent = h.state().views[0].id;
+    h.state_mut().attachment_action(parent, 0, true);
+    assert_eq!(h.state().views.len(), 2);
+    h.state_mut().close_tab(0);
+    let saved = dir.0.join("saved.pdf");
+    h.state_mut().save_override = Some(saved.to_string_lossy().into_owned());
+    assert!(h.state_mut().save_active(pdfcraft_ui_egui::SaveTarget::As));
+    assert_eq!(std::fs::read(format!("{}:Zone.Identifier", saved.display())).unwrap(), zone);
+    let split = dir.0.join("split");
+    std::fs::create_dir(&split).unwrap();
+    h.state_mut().export_dir_override = Some(split.to_string_lossy().into_owned());
+    h.state_mut().split_active(&pdfcraft_ui_egui::SplitPlan::By(pdfcraft_engine::SplitBy::PageCount(1)));
+    assert_eq!(files_under(&split).len(), 2);
+    for file in files_under(&split) {
+        assert_eq!(std::fs::read(format!("{}:Zone.Identifier", file.display())).unwrap(), zone);
+    }
+    h.state_mut().views[0].selected.insert(0);
+    h.state_mut().extract_selection();
+    assert_eq!(h.state().views.len(), 2);
+    let extract = dir.0.join("extract.pdf");
+    h.state_mut().save_override = Some(extract.to_string_lossy().into_owned());
+    assert!(h.state_mut().save_active(pdfcraft_ui_egui::SaveTarget::As));
+    assert_eq!(std::fs::read(format!("{}:Zone.Identifier", extract.display())).unwrap(), zone);
+}
+
+#[cfg(windows)]
+#[test]
+fn nested_attachments_keep_the_cached_zone_and_then_the_saved_parents_current_zone() {
+    let dir = AttachmentDir::new();
+    let source = dir.0.join("outer.pdf");
+    let original = b"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://mail.example/nested\r\n";
+    let changed = b"[ZoneTransfer]\r\nZoneId=4\r\n";
+    let bytes = attachment_pdf("middle.pdf", &attachment_pdf("leaf.pdf", &fixture(1)));
+    std::fs::write(&source, &bytes).unwrap();
+    std::fs::write(format!("{}:Zone.Identifier", source.display()), original).unwrap();
+    let mut h = harness(&[]);
+    h.state_mut().open_bytes("outer.pdf", Some(source.to_string_lossy().into_owned()), bytes).unwrap();
+    let outer = h.state().views[0].id;
+    h.state_mut().attachment_action(outer, 0, true);
+    let middle = h.state().views[1].id;
+    h.state_mut().attachment_action(middle, 0, true);
+    let leaf = dir.0.join("leaf.pdf");
+    h.state_mut().save_override = Some(leaf.to_string_lossy().into_owned());
+    assert!(h.state_mut().save_active(pdfcraft_ui_egui::SaveTarget::As));
+    assert_eq!(std::fs::read(format!("{}:Zone.Identifier", leaf.display())).unwrap(), original);
+    h.state_mut().close_tab(2);
+    h.state_mut().active = Some(1);
+    let saved = dir.0.join("middle.pdf");
+    h.state_mut().save_override = Some(saved.to_string_lossy().into_owned());
+    assert!(h.state_mut().save_active(pdfcraft_ui_egui::SaveTarget::As));
+    std::fs::write(format!("{}:Zone.Identifier", saved.display()), changed).unwrap();
+    h.state_mut().attachment_action(middle, 0, true);
+    let leaf = dir.0.join("leaf-restricted.pdf");
+    h.state_mut().save_override = Some(leaf.to_string_lossy().into_owned());
+    assert!(h.state_mut().save_active(pdfcraft_ui_egui::SaveTarget::As));
+    assert_eq!(std::fs::read(format!("{}:Zone.Identifier", leaf.display())).unwrap(), changed);
+}

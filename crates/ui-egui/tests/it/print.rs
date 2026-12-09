@@ -2207,3 +2207,74 @@ fn each_printer_keeps_what_it_last_printed_with_across_a_restart() {
     open(&mut gone);
     assert_eq!(setup(&gone), office);
 }
+
+#[test]
+fn fax_prepares_selected_pages_for_online_upload_and_excludes_ordinary_printers() {
+    use pdfcraft_engine::print::spool::Printer;
+    use std::sync::Arc;
+    let mut h = harness();
+    let bytes = h.state_mut().session.create_blank(300.0, 400.0, 3).unwrap();
+    h.state_mut().open_bytes("Fax source.pdf", None, bytes.as_ref().clone()).unwrap();
+    h.state_mut().views[1].selected.insert(1);
+    h.state_mut().printer_source = Some(Arc::new(|| {
+        vec![
+            Printer { name: "Office printer".into(), default: true, two_sided: None, description: String::new() },
+            Printer { name: "Windows Fax".into(), default: false, two_sided: None, description: String::new() },
+        ]
+    }));
+    assert!(h.state_mut().execute("fax.dialog"));
+    crate::support::wait_until(&mut h, "fax queues", |app| !app.print_draft.printers_loading);
+    assert_eq!(h.state().print_draft.printer.as_deref(), Some("Windows Fax"));
+    assert_eq!(h.state().print_draft.printers.len(), 1);
+    assert_eq!(h.state().print_draft.selected, vec![1]);
+    h.state_mut().print_draft.printer = Some("Office printer".into());
+    assert!(!h.state_mut().print_now(), "fax must never fall back to the physical default printer");
+    h.state_mut().print_draft.printer = None;
+    let out = std::env::temp_dir().join(format!("runic-fax-prepared-{}.pdf", std::process::id()));
+    h.state_mut().save_override = Some(out.to_string_lossy().into_owned());
+    h.run_steps(3);
+    h.get_by_label("Save PDF for online fax").click();
+    h.run_steps(3);
+    let pdf = pdfcraft_cos::Document::open(Arc::new(std::fs::read(&out).unwrap())).unwrap();
+    assert_eq!(pdfcraft_model::pages(&pdf).len(), 1);
+    assert!(h.state().dialog.is_none());
+    std::fs::remove_file(out).unwrap();
+    h.state_mut().printer_source = Some(Arc::new(Vec::new));
+    assert!(h.state_mut().execute("fax.dialog"));
+    crate::support::wait_until(&mut h, "missing fax queue", |app| !app.print_draft.printers_loading);
+    h.run_steps(2);
+    h.get_by_label_contains("No fax queue found");
+    assert!(h.state().print_draft.printer.is_none());
+}
+
+#[test]
+fn fax_hands_pages_to_the_explicit_driver_without_changing_the_remembered_print_destination() {
+    use pdfcraft_engine::print::spool::Printer;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let mut h = harness();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let received = calls.clone();
+    h.state_mut().printer_source =
+        Some(Arc::new(|| vec![Printer { name: "Test Fax".into(), default: false, two_sided: None, description: String::new() }]));
+    h.state_mut().spooler = Some(Arc::new(move |pdf, job| {
+        assert_eq!(job.printer.as_deref(), Some("Test Fax"));
+        assert!(pdf.starts_with(b"%PDF-"));
+        received.fetch_add(1, Ordering::SeqCst);
+        Ok("queued, not delivery confirmation".into())
+    }));
+    assert!(h.state_mut().execute("fax.dialog"));
+    crate::support::wait_until(&mut h, "fax queue", |app| !app.print_draft.printers_loading && !app.print_draft.papers_loading());
+    let remembered = h.state().print_draft.setups.clone();
+    h.run_steps(2);
+    h.get_by_label("Continue to fax driver").click();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while calls.load(Ordering::SeqCst) == 0 {
+        h.run_steps(2);
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(h.state().print_draft.setups, remembered);
+}

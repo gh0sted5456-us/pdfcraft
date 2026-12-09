@@ -153,6 +153,11 @@ enum JobNews {
     Done(Result<String, String>),
 }
 
+// shortcut: match "fax" in queue names/descriptions, add capability detection when localized queues must be recognized automatically.
+fn fax_queue(printer: &spool::Printer) -> bool {
+    printer.name.to_lowercase().contains("fax") || printer.description.to_lowercase().contains("fax")
+}
+
 /// The printer the dialog preselects: the one printed to last while it is listed (#2001), else
 /// the system default, else the first.
 fn default_printer(d: &PrintDraft, printers: &[spool::Printer]) -> Option<String> {
@@ -183,8 +188,17 @@ impl Drop for WakeOnExit {
 impl PdfCraftApp {
     /// Open the Print dialog, preselecting the default printer and reading papers in the background.
     pub fn open_print(&mut self) {
+        self.open_print_mode(false);
+    }
+
+    /// Prepare selected pages for a configured fax queue or an online provider's upload.
+    pub fn open_fax(&mut self) {
+        self.open_print_mode(true);
+    }
+
+    fn open_print_mode(&mut self, fax: bool) {
         let Some((i, _)) = self.active_ids() else { return };
-        let (printers, printers_loading) = match self.printer_source.clone() {
+        let (mut printers, printers_loading) = match self.printer_source.clone() {
             // The list from the last time the dialog opened, until the fresh one arrives.
             #[cfg(not(target_arch = "wasm32"))]
             Some(source) => {
@@ -193,6 +207,9 @@ impl PdfCraftApp {
             }
             _ => (listed_printers(), false),
         };
+        if fax {
+            printers.retain(fax_queue);
+        }
         let current = self.views[i].current;
         let selected: Vec<usize> = self.views[i].selected.iter().copied().collect();
         let mut keep = std::mem::take(&mut self.print_draft);
@@ -202,7 +219,7 @@ impl PdfCraftApp {
         }
         let default = default_printer(&keep, &printers);
         // The printer picked last time, Save as PDF included, while it is still listed (#3537).
-        let picked = keep.printer_picked && offered(keep.printer.as_deref(), &printers);
+        let picked = keep.fax == fax && keep.printer_picked && offered(keep.printer.as_deref(), &printers);
         let printer = if picked { keep.printer.clone() } else { default };
         // A printer other than last time's brings back what it was last printed with (#2001);
         // the same one keeps this session's choices.
@@ -218,6 +235,7 @@ impl PdfCraftApp {
         // (#2001).
         let fresh = PrintDraft::default();
         self.print_draft = PrintDraft {
+            fax,
             copies: fresh.copies,
             range: fresh.range,
             subset: fresh.subset,
@@ -484,7 +502,10 @@ impl PdfCraftApp {
                     // A source that died lists nothing new; the dialog keeps what it has.
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(self.print_draft.printers.clone()),
                 };
-                if let Some(printers) = printers {
+                if let Some(mut printers) = printers {
+                    if self.print_draft.fax {
+                        printers.retain(fax_queue);
+                    }
                     self.print_tasks.printers = None;
                     let d = &mut self.print_draft;
                     // A picked printer that is no longer listed falls back to the default too.
@@ -625,6 +646,12 @@ impl PdfCraftApp {
     /// a preset path returns `true` once the save picker is showing; the file is written on a
     /// later frame, when the user has chosen where.
     pub fn print_now(&mut self) -> bool {
+        if self.print_draft.fax
+            && self.print_draft.printer.as_ref().is_some_and(|name| !self.print_draft.printers.iter().any(|p| &p.name == name && fax_queue(p)))
+        {
+            self.notify_tr("Choose a configured fax queue or save a PDF for your online fax provider.");
+            return false;
+        }
         if still_looking(&self.print_draft) || self.print_draft.papers_loading() {
             return false;
         }
@@ -688,7 +715,7 @@ impl PdfCraftApp {
             None => self.save_print_pdf(&name, bytes),
         };
         // What this printer printed with is what it starts with next time (#2001).
-        if sent && to_printer {
+        if sent && to_printer && !self.print_draft.fax {
             self.print_draft.remember_setup();
         }
         sent

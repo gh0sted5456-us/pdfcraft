@@ -131,6 +131,7 @@ const FILE: &[&str] = &[
     "file.word_count",
     SEP,
     "print.dialog",
+    "fax.dialog",
 ];
 const CREATE: &[&str] = &["create.custom", "create.file", "create.multiple", "create.multiple_separate", "create.images", "create.clipboard"];
 const EXPORT: &[&str] = &[

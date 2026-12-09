@@ -547,15 +547,22 @@ impl PdfCraftApp {
         }
     }
 
+    /// The attachment's origin is captured before a picker can outlive its source tab.
+    fn attachment_zone(&self, doc: DocId) -> Option<Vec<u8>> {
+        match self.session.get(doc).and_then(|d| d.path.as_deref()) {
+            Some(path) => pdfcraft_platform::zone::zone_from(Some(std::path::Path::new(path))),
+            None => self.attachment_zones.get(&doc).cloned().or_else(|| pdfcraft_platform::zone::zone_from(None)),
+        }
+    }
     /// Save an attachment to disk, or open a PDF attachment in a new tab (or go to the tab it is
     /// already open in). Only bytes that are a PDF open, whatever the file's name says; anything
     /// else asked to open is offered to save.
     pub fn attachment_action(&mut self, doc: DocId, index: usize, open: bool) {
+        let zone = self.attachment_zone(doc);
         let Some(d) = self.session.get(doc) else { return };
         let Some(att) = d.info.attachments.get(index).cloned() else { return };
         let data = pdfcraft_render::attachment_data(&d.bytes, d.password.as_deref(), &att);
-        #[cfg(not(target_arch = "wasm32"))]
-        let source = d.path.clone();
+
         match (data, open) {
             (Err(e), _) => self.notify_fmt("Couldn't read {name}: {e}", &[("name", &att.name), ("e", &e.to_string())]),
             (Ok(bytes), true) if looks_like_pdf(&bytes) => {
@@ -575,6 +582,9 @@ impl PdfCraftApp {
                     Ok(()) if self.views.len() > before => {
                         if let Some(v) = self.views.last_mut() {
                             v.from_attachment = Some(origin);
+                            if let Some(zone) = zone {
+                                self.attachment_zones.insert(v.id, zone);
+                            }
                         }
                     }
                     Ok(()) => {}
@@ -590,7 +600,9 @@ impl PdfCraftApp {
                         Ok(()) => {
                             // Windows: the file keeps the document's Mark-of-the-Web (#3990). Best
                             // effort: a volume without alternate data streams can't carry it.
-                            let _ = pdfcraft_platform::zone::mark_from(&path, source.as_deref().map(std::path::Path::new));
+                            if let Some(zone) = &zone {
+                                let _ = pdfcraft_platform::zone::mark_with(&path, zone);
+                            }
                             app.notify_fmt("Saved {name}", &[("name", &path.display().to_string())])
                         }
                         Err(e) => app.notify_fmt("Couldn't save: {e}", &[("e", &e.to_string())]),
@@ -674,14 +686,22 @@ impl PdfCraftApp {
     /// Open portfolio `doc`'s attachment `index` in a tab of its own when its bytes are a PDF,
     /// whatever its name. A file of another kind, or one that can't be read, stays in the list.
     fn open_portfolio_initial(&mut self, doc: DocId, index: usize) {
+        let zone = self.attachment_zone(doc);
         let Some(d) = self.session.get(doc) else { return };
         let Some(att) = d.info.attachments.get(index).cloned() else { return };
         let Ok(bytes) = pdfcraft_render::attachment_data(&d.bytes, d.password.as_deref(), &att) else { return };
         if pdfcraft_engine::source_kind(&att.name, &bytes) != Some(pdfcraft_engine::SourceKind::Pdf) {
             return;
         }
+        let before = self.views.len();
         if let Err(e) = self.open_bytes(&crate::files::attachment_file_name(&att.name), None, bytes) {
             self.notify_fmt("Couldn't open {name}: {e}", &[("name", &att.name), ("e", &e.to_string())]);
+        }
+        if self.views.len() > before
+            && let Some(zone) = zone
+            && let Some(view) = self.views.last()
+        {
+            self.attachment_zones.insert(view.id, zone);
         }
     }
 
@@ -1150,6 +1170,7 @@ impl PdfCraftApp {
             }
             self.placed_signatures.remove(&id);
             self.forget_recovery(id);
+            self.attachment_zones.remove(&id);
             self.session.close(id);
         }
         self.active = match self.active {

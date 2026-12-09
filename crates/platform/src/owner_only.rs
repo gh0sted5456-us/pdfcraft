@@ -222,6 +222,24 @@ pub fn create_private_dir(dir: &std::path::Path, me: &str) -> std::io::Result<()
     restricted
 }
 
+/// Open an owner-only directory without delete sharing, refusing replacement and reparse points.
+#[cfg(windows)]
+pub fn open_private_dir(dir: &std::path::Path, me: &str) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+    match create_private_dir(dir, me) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    // BACKUP_SEMANTICS | OPEN_REPARSE_POINT; READ | WRITE sharing keeps the directory pinned.
+    let held = std::fs::OpenOptions::new().read(true).custom_flags(0x0200_0000 | 0x0020_0000).share_mode(3).open(dir)?;
+    let metadata = held.metadata()?;
+    if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
+        return Err(std::io::Error::other("Private directory must not be a file or reparse point"));
+    }
+    still_foreign(&sddl_of(dir)?, me)?;
+    Ok(held)
+}
 /// `Err` naming the problem when the descriptor read back after restricting still isn't `me`'s
 /// alone, so a file that only looks restricted is never used as one.
 #[cfg(any(test, windows))]
@@ -777,5 +795,44 @@ $n = [PdfCraftProbe.Console]::GetConsoleProcessList($ids, 256)
         assert_eq!(section("O:S-1-5-18G:S-1-5-32-544D:(A;;FA;;;SY)", "O:"), Some("S-1-5-18"));
         assert_eq!(section("O:BAG:SYD:P(A;;FA;;;SY)S:(AU;SA;FA;;;WD)", "D:"), Some("P(A;;FA;;;SY)"));
         assert_eq!(section("O:BA", "D:"), None);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod private_directory_tests {
+    use super::*;
+    #[test]
+    fn private_directory_is_pinned_and_existing_files_are_refused() {
+        let me = current_user_sid().unwrap();
+        let dir = std::env::temp_dir().join(format!("runic-private-dir-{}", std::process::id()));
+        let renamed = dir.with_extension("renamed");
+        let held = open_private_dir(&dir, &me).unwrap();
+        assert!(std::fs::rename(&dir, &renamed).is_err());
+        let again = open_private_dir(&dir, &me).unwrap();
+        drop((held, again));
+        std::fs::rename(&dir, &renamed).unwrap();
+        std::fs::remove_dir(&renamed).unwrap();
+        std::fs::write(&dir, b"must survive").unwrap();
+        assert!(open_private_dir(&dir, &me).is_err());
+        assert_eq!(std::fs::read(&dir).unwrap(), b"must survive");
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::create_dir(&renamed).unwrap();
+        let descriptor = sddl_of(&renamed).unwrap();
+        let result = system_tool(POWERSHELL)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path $env:RUNIC_TEST_ALIAS -Target $env:RUNIC_TEST_TARGET | Out-Null",
+            ])
+            .env("RUNIC_TEST_ALIAS", &dir)
+            .env("RUNIC_TEST_TARGET", &renamed)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        assert!(open_private_dir(&dir, &me).is_err(), "a junction is not a private directory");
+        assert_eq!(sddl_of(&renamed).unwrap(), descriptor, "refusal must not change the junction target's access list");
+        std::fs::remove_dir(&dir).unwrap();
+        std::fs::remove_dir(&renamed).unwrap();
     }
 }

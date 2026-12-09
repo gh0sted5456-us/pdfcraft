@@ -307,6 +307,9 @@ impl PdfCraftApp {
             self.notify_fmt("Couldn't save {name}: {e}", &[("name", dest), ("e", &e.to_string())]);
             return false;
         }
+        if let Some(zone) = self.attachment_zones.get(&id) {
+            let _ = pdfcraft_platform::zone::mark_with(std::path::Path::new(dest), zone);
+        }
         // Our own write is not a change on disk to reload (#431).
         self.watch.known_now(id, dest);
         match self.session.mark_saved(id, bytes, Some(dest.to_string())) {

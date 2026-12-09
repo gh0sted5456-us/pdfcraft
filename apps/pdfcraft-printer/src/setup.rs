@@ -35,7 +35,12 @@ pub fn run() -> Result<(), String> {
         return apply_update(std::path::Path::new(args.get(1).ok_or("Missing update session")?));
     }
     if args.iter().any(|a| !["--status", "--remove-printer", "--printer-only", "--quiet", "--install"].contains(&a.as_str())) {
-        return Err("Usage: pdfcraft-printer [--status | --remove-printer | --install] [--printer-only] [--quiet]".into());
+        return Err(if cfg!(feature = "desktop-only") {
+            "Usage: Runic setup [--install] [--quiet]"
+        } else {
+            "Usage: Runic printer setup [--status | --remove-printer | --install] [--printer-only] [--quiet]"
+        }
+        .into());
     }
     if args.iter().any(|a| a == "--status") {
         return status(false);
@@ -45,7 +50,7 @@ pub fn run() -> Result<(), String> {
     }
     #[cfg(feature = "bundle")]
     {
-        install(&args)?;
+        install(&args, None)?;
         Ok(())
     }
     #[cfg(not(feature = "bundle"))]
@@ -77,6 +82,14 @@ fn status(remove: bool) -> Result<(), String> {
 }
 
 #[cfg(any(feature = "bundle", test))]
+fn install_folder(application: Option<&std::path::Path>) -> Result<Vec<std::ffi::OsString>, String> {
+    let Some(application) = application else { return Ok(Vec::new()) };
+    let folder = application.parent().filter(|p| p.is_absolute()).ok_or("Invalid existing installation folder")?;
+    let mut property = std::ffi::OsString::from("INSTALLFOLDER=");
+    property.push(folder);
+    Ok(vec![property])
+}
+#[cfg(any(feature = "bundle", test))]
 fn stage_msi(folder: &std::path::Path, source: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
     use std::io::Write as _;
     // Windows repair looks for the filename registered by the earlier installation.
@@ -93,7 +106,7 @@ fn stage_msi(folder: &std::path::Path, source: &std::path::Path, bytes: &[u8]) -
 }
 
 #[cfg(feature = "bundle")]
-fn install(args: &[String]) -> Result<(), String> {
+fn install(args: &[String], application: Option<&std::path::Path>) -> Result<(), String> {
     #[cfg(not(feature = "desktop-only"))]
     {
         use windows::Foundation::Metadata::ApiInformation;
@@ -103,15 +116,23 @@ fn install(args: &[String]) -> Result<(), String> {
             return Err("Runic Printer requires Windows 11 24H2 (build 26100) or newer. This installer did not change your system.".into());
         }
     }
-    let temporary = tempfile::Builder::new().prefix("craftpdf-setup-").tempdir().map_err(|e| e.to_string())?;
+    let mut temporary = tempfile::Builder::new();
+    temporary.prefix("Runic-setup-");
+    let temporary = match application {
+        Some(_) => temporary.tempdir_in(std::env::current_exe().map_err(|e| e.to_string())?.parent().ok_or("Missing update folder")?),
+        None => temporary.tempdir(),
+    }
+    .map_err(|e| e.to_string())?;
     if !args.iter().any(|a| a == "--printer-only") {
         let path = stage_msi(temporary.path(), std::path::Path::new(env!("PDFCRAFT_SETUP_MSI")), include_bytes!(env!("PDFCRAFT_SETUP_MSI")))?;
-        let log_folder = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Windows local application data is unavailable")?)
-            .join("PdfCraft")
-            .join("setup");
+        let log_folder = if application.is_some() {
+            std::env::current_exe().map_err(|e| e.to_string())?.parent().ok_or("Missing update folder")?.join("logs")
+        } else {
+            std::env::temp_dir().join("Runic-setup-logs")
+        };
         std::fs::create_dir_all(&log_folder).map_err(|e| format!("Could not create the setup log folder: {e}"))?;
         let log = tempfile::Builder::new()
-            .prefix("PdfCraft-install-")
+            .prefix("Runic-install-")
             .suffix(".log")
             .tempfile_in(&log_folder)
             .map_err(|e| format!("Could not create the setup log: {e}"))?;
@@ -121,6 +142,7 @@ fn install(args: &[String]) -> Result<(), String> {
         let status = std::process::Command::new(std::path::PathBuf::from(system).join("System32/msiexec.exe"))
             .arg("/i")
             .arg(&path)
+            .args(install_folder(application)?)
             .args(msi_ui_args(args.iter().any(|a| a == "--quiet")))
             .arg(&log_path)
             .status()
@@ -230,6 +252,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn update_preserves_the_existing_installation_in_one_argument() {
+        let app = std::path::Path::new(r"F:\Applications\Runic édition\pdfcraft.exe");
+        assert_eq!(install_folder(Some(app)).unwrap(), vec![std::ffi::OsString::from(r"INSTALLFOLDER=F:\Applications\Runic édition")]);
+        assert!(install_folder(None).unwrap().is_empty());
+        assert!(install_folder(Some(std::path::Path::new("relative/pdfcraft.exe"))).is_err());
+    }
+
+    #[test]
     fn interactive_setup_shows_the_standard_finish_screen() {
         assert_eq!(msi_ui_args(false), ["/norestart", "/l*v"]);
         assert_eq!(msi_ui_args(true), ["/passive", "/norestart", "/l*v"]);
@@ -238,7 +268,13 @@ mod tests {
     #[test]
     fn extracted_msi_preserves_its_registered_source_filename() {
         let bytes = b"synthetic MSI payload";
-        for name in ["pdfcraft-0.14.0-scan-security-update-x64.msi", "PdfCraft release x64.msi", "PdfCraft.msi", "pdfcraft.MSI"] {
+        for name in [
+            "Runic-1.0.21-windows-x64.msi",
+            "pdfcraft-0.14.0-scan-security-update-x64.msi",
+            "PdfCraft release x64.msi",
+            "PdfCraft.msi",
+            "pdfcraft.MSI",
+        ] {
             let folder = tempfile::tempdir().unwrap();
             let source = std::path::Path::new(r"D:\build").join(name);
             let extracted = stage_msi(folder.path(), &source, bytes).unwrap();
@@ -304,9 +340,12 @@ fn read_update(path: &std::path::Path, executable: &std::path::Path) -> Result<(
 #[cfg(feature = "bundle")]
 fn apply_update(path: &std::path::Path) -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let me = pdfcraft_platform::owner_only::current_user_sid().map_err(|e| e.to_string())?;
+    let _held =
+        pdfcraft_platform::owner_only::open_private_dir(executable.parent().ok_or("Missing update folder")?, &me).map_err(|e| e.to_string())?;
     let (pid, application) = read_update(path, &executable)?;
     wait_for_parent(pid, &application, &path.with_extension("ready"), 120_000)?;
-    let installed = install(&["--quiet".into()]);
+    let installed = install(&["--quiet".into()], Some(&application));
     // This process stays unelevated, even if Windows Installer asked for administrator approval.
     let restarted = std::process::Command::new(&application)
         .arg("--resume-update")

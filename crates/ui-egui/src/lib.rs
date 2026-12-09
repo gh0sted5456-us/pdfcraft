@@ -803,6 +803,8 @@ pub struct PdfCraftApp {
     /// Recovered documents whose path came from a recovery sidecar and no save has confirmed
     /// yet: their first Save asks where, starting at that path, instead of writing it (#3923).
     pub(crate) recovered_paths: std::collections::HashSet<DocId>,
+    /// Attachment tabs retain their parent zone across Save, Split and Extract (#7888).
+    pub(crate) attachment_zones: std::collections::HashMap<DocId, Vec<u8>>,
     last_autosave: Option<web_time::Instant>,
     allow_quit: bool,
     /// Native window host owns close decisions and tab transfers (false in browser/embedders).

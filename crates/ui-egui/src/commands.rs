@@ -264,6 +264,7 @@ impl PdfCraftApp {
             "app.preferences" => self.dialog = Some(Dialog::Preferences),
             "protect.remove_hidden" => self.open_remove_hidden(),
             "print.dialog" => self.open_print(),
+            "fax.dialog" => self.open_fax(),
             "optimize.advanced" => self.dialog = Some(Dialog::Optimize),
             "optimize.audit" => self.dialog = Some(Dialog::Properties(crate::PropsTab::SpaceAudit)),
             "doc.compare" => self.dialog = Some(Dialog::CompareFiles),

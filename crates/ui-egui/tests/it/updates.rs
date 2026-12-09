@@ -111,6 +111,15 @@ fn nothing_is_asked_until_the_user_checks() {
 
 #[test]
 fn preferences_downloads_a_fork_update_and_allows_open_documents_to_install() {
+    download_and_install(false);
+}
+
+#[test]
+fn help_download_opens_the_verified_download_and_install_workflow() {
+    download_and_install(true);
+}
+
+fn download_and_install(from_help: bool) {
     use pdfcraft_ui_egui::updates::Installer;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let installs = Arc::new(AtomicUsize::new(0));
@@ -133,10 +142,14 @@ fn preferences_downloads_a_fork_update_and_allows_open_documents_to_install() {
         installed.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }));
-    h.state_mut().set_option("dialog", "preferences").unwrap();
-    h.state_mut().set_option("preferences-category", "updates").unwrap();
-    h.run_steps(3);
-    h.get_by_label("Check for updates").click();
+    if from_help {
+        h.state_mut().execute("help.check_updates");
+    } else {
+        h.state_mut().set_option("dialog", "preferences").unwrap();
+        h.state_mut().set_option("preferences-category", "updates").unwrap();
+        h.run_steps(3);
+        h.get_by_label("Check for updates").click();
+    }
     settle(&mut h);
     h.get_by_label("Download").click();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);

@@ -59,6 +59,32 @@ fn transfer(reader: &mut impl Read, writer: &mut impl Write, expected: &Installe
     Ok(())
 }
 
+// Share the same private cache with the unelevated bootstrapper and restarted application.
+fn update_directory() -> Result<(PathBuf, Option<std::fs::File>), String> {
+    #[cfg(windows)]
+    {
+        let mut base = std::env::temp_dir();
+        if !matches!(base.components().next().map(|c| c.as_os_str().to_string_lossy().to_ascii_uppercase()).as_deref(), Some("D:" | "F:"))
+            && let Ok(winsafe::RegistryValue::Sz(configured)) =
+                winsafe::HKEY::CURRENT_USER.RegGetValue(Some("Environment"), Some("TEMP"), winsafe::co::RRF::RT_REG_SZ)
+        {
+            let configured = PathBuf::from(configured);
+            if configured.is_absolute() {
+                base = configured;
+            }
+        }
+        let me = pdfcraft_platform::owner_only::current_user_sid().map_err(|e| e.to_string())?;
+        let dir = base.join(format!("Runic-updates-{me}"));
+        let held = pdfcraft_platform::owner_only::open_private_dir(&dir, &me).map_err(|e| format!("Could not secure update folder: {e}"))?;
+        Ok((dir, Some(held)))
+    }
+    #[cfg(not(windows))]
+    {
+        let dir = super::settings_dir().ok_or("No writable update folder")?.join("updates");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok((dir, None))
+    }
+}
 pub fn download(asset: Installer, progress: Arc<AtomicU64>) -> Result<PathBuf, String> {
     // Validate again: the UI callback is also callable by stand-in sources.
     let tag = asset.url.strip_prefix(&format!("{RELEASES_PAGE}/download/")).and_then(|rest| rest.split('/').next()).ok_or("Invalid installer URL")?;
@@ -71,7 +97,7 @@ pub fn download(asset: Installer, progress: Arc<AtomicU64>) -> Result<PathBuf, S
     {
         return Err("Invalid installer metadata".into());
     }
-    let dir = super::settings_dir().ok_or("No writable update folder")?.join("updates");
+    let (dir, _held) = update_directory()?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create update folder: {e}"))?;
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(300)))
@@ -104,7 +130,7 @@ pub fn download(asset: Installer, progress: Arc<AtomicU64>) -> Result<PathBuf, S
 }
 
 pub fn install(asset: Installer, path: PathBuf, session: pdfcraft_ui_egui::last_session::LastSession) -> Result<(), String> {
-    let expected_dir = super::settings_dir().ok_or("No update folder")?.join("updates");
+    let (expected_dir, _held) = update_directory()?;
     if path.parent() != Some(expected_dir.as_path()) || path.file_name().and_then(|s| s.to_str()) != Some("PdfCraft-update.exe") {
         return Err("Installer is not in Runic's update folder".into());
     }
@@ -136,7 +162,13 @@ pub fn install(asset: Installer, path: PathBuf, session: pdfcraft_ui_egui::last_
         serde_json::to_writer(resume.as_file_mut(), &job).map_err(|e| format!("Could not save the restart session: {e}"))?;
         resume.as_file().sync_all().map_err(|e| format!("Could not finish the restart session: {e}"))?;
         let (_, resume) = resume.keep().map_err(|e| format!("Could not retain the restart session: {e}"))?;
-        let mut child = match std::process::Command::new(&path).arg("--update").arg(&resume).spawn() {
+        let mut child = match std::process::Command::new(&path)
+            .arg("--update")
+            .arg(&resume)
+            .env("TEMP", expected_dir.parent().ok_or("Invalid update folder")?)
+            .env("TMP", expected_dir.parent().ok_or("Invalid update folder")?)
+            .spawn()
+        {
             Ok(child) => child,
             Err(error) => {
                 let _ = std::fs::remove_file(&resume);
@@ -249,7 +281,7 @@ mod tests {
 
 /// Consume the one-shot session without changing the normal startup preference.
 pub fn resume(app: &mut pdfcraft_ui_egui::PdfCraftApp, path: &Path) -> Result<(), String> {
-    let dir = super::settings_dir().ok_or("No update folder")?.join("updates");
+    let (dir, _held) = update_directory()?;
     resume_in(app, path, &dir)
 }
 

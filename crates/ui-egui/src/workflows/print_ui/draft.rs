@@ -32,6 +32,8 @@ pub const IMAGE_DPI: [f64; 3] = [150.0, 300.0, 600.0];
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrintDraft {
     pub printers: Vec<spool::Printer>,
+    /// Fax queues and print-ready PDF preparation; transmission remains with the driver/provider.
+    pub fax: bool,
     /// The unit the sheet size is shown in (Preferences).
     pub units: crate::units::Unit,
     /// The printers are still being listed in the background (see [`PrinterSource`]).
@@ -126,6 +128,7 @@ impl Default for PrintDraft {
     fn default() -> Self {
         PrintDraft {
             printers: Vec::new(),
+            fax: false,
             units: Default::default(),
             printers_loading: false,
             printer_picked: false,

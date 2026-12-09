@@ -740,7 +740,7 @@ impl PdfCraftApp {
             // document must be unedited since (page numbers shift, and edits to those pages
             // aren't in the files) and still the active one (deleting edits the active document).
             let generation = self.session.get(id).map(|d| d.edit_generation());
-            self.write_files_then(named, tl!("Choose a folder for the extracted pages"), move |app| {
+            self.write_files_then(named, tl!("Choose a folder for the extracted pages"), Some(id), move |app| {
                 if !opts.delete {
                     return;
                 }
@@ -762,7 +762,14 @@ impl PdfCraftApp {
                 };
                 // Save As offers the tab's name, so a name typed in the dialog is kept.
                 let name = if renamed { format!("{base}.pdf") } else { format!("{stem} (extract).pdf") };
-                self.open_created(&name, bytes, &message)
+                let before = self.views.len();
+                self.open_created(&name, bytes, &message);
+                if self.views.len() > before
+                    && let Some(zone) = self.attachment_zones.get(&id).cloned()
+                    && let Some(view) = self.views.last()
+                {
+                    self.attachment_zones.insert(view.id, zone);
+                }
             }
             Err(e) => {
                 self.notify_fmt("Couldn't extract pages: {e}", &[("e", &e.to_string())]);
@@ -778,24 +785,34 @@ impl PdfCraftApp {
 
     /// Write named files into a chosen folder (desktop) or as downloads (web).
     pub(crate) fn write_files(&mut self, named: &[(String, Arc<Vec<u8>>)], title: &str) {
-        self.write_files_then(named.to_vec(), title, |_| {});
+        self.write_files_then(named.to_vec(), title, None, |_| {});
     }
 
     /// [`Self::write_files`], then `after` once every file is written: now, or on a later frame
     /// when the user chooses the folder. `after` never runs when writing fails or is cancelled.
     /// Every name must be a plain file name ([`is_plain_file_name`]); otherwise nothing is written.
-    pub(crate) fn write_files_then(&mut self, named: Vec<(String, Arc<Vec<u8>>)>, title: &str, after: impl FnOnce(&mut Self) + Send + 'static) {
+    pub(crate) fn write_files_then(
+        &mut self,
+        named: Vec<(String, Arc<Vec<u8>>)>,
+        title: &str,
+        from: Option<DocId>,
+        after: impl FnOnce(&mut Self) + Send + 'static,
+    ) {
         if let Some((name, _)) = named.iter().find(|(name, _)| !is_plain_file_name(name)) {
             self.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", tl!("the name is not a plain file name"))]);
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let zone = from.and_then(|id| self.attachment_zones.get(&id).cloned());
             let write = move |app: &mut Self, dir: std::path::PathBuf| {
                 for (name, bytes) in &named {
                     if let Err(e) = crate::editing::write_atomically(&dir.join(name).to_string_lossy(), bytes) {
                         app.notify_fmt("Couldn't write {name}: {e}", &[("name", name), ("e", &e.to_string())]);
                         return;
+                    }
+                    if let Some(zone) = &zone {
+                        let _ = pdfcraft_platform::zone::mark_with(&dir.join(name), zone);
                     }
                 }
                 if named.len() == 1 {
@@ -814,7 +831,7 @@ impl PdfCraftApp {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = title;
+            let _ = (title, from);
             for (name, bytes) in &named {
                 if let Err(e) = crate::editing::download(name, bytes) {
                     self.notify_fmt("Couldn't download {name}: {e}", &[("name", name), ("e", &e.to_string())]);
@@ -891,7 +908,7 @@ impl PdfCraftApp {
                 (unique, bytes)
             })
             .collect();
-        self.write_files(&named, "Choose a folder for the split files");
+        self.write_files_then(named, "Choose a folder for the split files", Some(id), |_| {});
     }
 
     /// Summarize Comments: make the summary and open it as a new document.

@@ -346,6 +346,7 @@ impl PdfCraftApp {
             recoverable: Vec::new(),
             recovery_keys: Default::default(),
             recovered_paths: Default::default(),
+            attachment_zones: Default::default(),
             last_autosave: None,
             allow_quit: false,
             managed_windows: false,

@@ -187,7 +187,7 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
                 ui.label(egui::RichText::new(crate::i18n::fmt(tl!("{app} {v} is available."), &[("app", crate::APP_NAME), ("v", version)])).strong());
                 ui.label(
                     egui::RichText::new(crate::i18n::fmt(
-                        tl!("You have version {c}. Download the new version from its release page."),
+                        tl!("You have version {c}. Choose Download to get the available update."),
                         &[("c", current)],
                     ))
                     .color(t.text_muted),
@@ -247,6 +247,15 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
     if close {
         app.updates.open = false;
         if let Some(url) = download {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Check::Done(Ok(release)) = &app.updates.check
+                && let Some(installer) = release.installer.clone().filter(|_| app.update_download.is_some())
+            {
+                app.download_update(installer);
+                app.preferences_category = crate::preferences_ui::PreferencesCategory::Updates;
+                app.dialog = Some(crate::Dialog::Preferences);
+                return;
+            }
             app.open_url(&url);
         }
     }

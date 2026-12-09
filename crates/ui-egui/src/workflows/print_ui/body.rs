@@ -202,7 +202,7 @@ pub(crate) fn body(
     // Runic: a narrow window stacks the settings above the preview.
     let width = ui.available_width().min(820.0);
     ui.set_width(width);
-    widgets::dialog_heading(ui, tl!("Print"));
+    widgets::dialog_heading(ui, if d.fax { tl!("Fax") } else { tl!("Print") });
     ui.add_space(8.0);
     let settings = d.settings(sizes.len(), labels);
     let laid = settings.as_ref().ok().map(|s| print::layout(sizes, s));
@@ -213,6 +213,18 @@ pub(crate) fn body(
     // Runic: the settings and preview scroll inside the dialog window (#4252, #5317), so on a
     // short screen, or with the driver's Properties… panel expanded, Print and Cancel stay in view.
     widgets::dialog_scroll(ui, "print-body", |ui| {
+        if d.fax {
+            ui.label(tl!(
+                "Windows fax: choose a configured fax queue. The driver handles recipients and transmission; queuing does not confirm delivery."
+            ));
+            ui.label(tl!(
+                "Online fax: save the prepared PDF, then upload it on your provider's website. Runic does not transmit or track online faxes."
+            ));
+            if d.printers.is_empty() && !d.printers_loading {
+                ui.label(tl!("No fax queue found. Install/configure Windows Fax or your fax service's printer first. Queue names/descriptions must contain 'fax'; use Print for differently named queues."));
+            }
+        }
+
         let layout = if width >= 800.0 { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::top_down(egui::Align::Min) };
         ui.with_layout(layout, |ui| {
         // Settings.
@@ -749,7 +761,13 @@ pub(crate) fn body(
     crate::widgets::dialog_footer(ui, |ui| {
         let looking = still_looking(d);
         let waiting_paper = d.papers_loading();
-        let label = if d.printer.is_some() || looking { tl!("Print") } else { tl!("Save as PDF") };
+        let label = if d.fax {
+            if d.printer.is_some() { tl!("Continue to fax driver") } else { tl!("Save PDF for online fax") }
+        } else if d.printer.is_some() || looking {
+            tl!("Print")
+        } else {
+            tl!("Save as PDF")
+        };
         if ui
             .add_enabled_ui(settings.is_ok() && !sheets.is_empty() && !looking && !waiting_paper, |ui| {
                 widgets::dialog_button(ui, label, widgets::DialogAction::Confirm)
