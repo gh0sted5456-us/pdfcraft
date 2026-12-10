@@ -5,6 +5,40 @@ const context = vm.createContext({URL, TextDecoder});
 vm.runInContext(fs.readFileSync(`${__dirname}/common.js`, 'utf8'), context);
 const runic = context.RunicBrowser;
 (async () => {
+  const event = () => ({listeners: [], addListener(fn) { this.listeners.push(fn); }, removeListener(fn) { this.listeners = this.listeners.filter(value => value !== fn); }});
+  let origins = [];
+  const headers = event();
+  headers.addListener = function(fn, filter) { this.listeners.push(fn); this.urls = Array.from(filter.urls); };
+  const api = {
+    runtime: {onInstalled: event(), onMessage: event()},
+    action: {onClicked: event()}, contextMenus: {onClicked: event()}, tabs: {onRemoved: event()},
+    webRequest: {onHeadersReceived: headers},
+    permissions: {getAll: async () => ({origins: [...origins]}), onAdded: event(), onRemoved: event()}
+  };
+  const background = vm.createContext({chrome: api, console});
+  vm.runInContext(fs.readFileSync(`${__dirname}/background.js`, 'utf8'), background);
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+  await settled();
+  assert.equal(headers.listeners.length, 0, 'Fresh install must not observe hosts without a grant');
+  origins = ['https://example.test/*', 'file:///*'];
+  api.permissions.onAdded.listeners.forEach(fn => fn());
+  await settled();
+  assert.deepEqual(headers.urls, ['https://example.test/*']);
+  assert.equal(headers.listeners.length, 1);
+  origins = [];
+  api.permissions.onRemoved.listeners.forEach(fn => fn());
+  await settled();
+  assert.equal(headers.listeners.length, 0, 'Revoking the last host must stop observing');
+  origins = ['https://stale.test/*'];
+  api.permissions.onAdded.listeners[0]();
+  origins = [];
+  api.permissions.onRemoved.listeners[0]();
+  await settled();
+  assert.equal(headers.listeners.length, 0, 'An obsolete permission refresh must not reinstall its listener');
+  origins = ['http://example.test/*'];
+  vm.runInContext(fs.readFileSync(`${__dirname}/background.js`, 'utf8'), vm.createContext({chrome: api, console}));
+  await settled();
+  assert.deepEqual(headers.urls, origins, 'Worker startup must restore existing host grants');
   for (const url of ['file:///secret.pdf', 'javascript:alert(1)', 'data:application/pdf,hi', 'https://user:password@example.test/x.pdf', 'chrome://settings']) {
     assert.throws(() => runic.sourceUrl(url));
   }
@@ -24,5 +58,5 @@ const runic = context.RunicBrowser;
   assert.equal(runic.filename('CON.pdf'), '_CON.pdf');
   assert.equal(runic.filename('a.pdf. '), 'a.pdf');
   assert.equal(runic.sitePattern(runic.sourceUrl('https://example.test:8443/a.pdf')), 'https://example.test/*');
-  console.log('Runic browser boundary checks passed: schemes, credentials, PDF routing, attachments, streamed size cap, login response, filename.');
+  console.log('Runic browser boundary checks passed: optional host lifecycle, schemes, credentials, PDF routing, attachments, streamed size cap, login response, filename.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
