@@ -527,6 +527,8 @@ pub struct DocView {
     /// The document and attached file this tab was opened from, when a form or the Attachments
     /// panel opened it: asking for that attachment again comes back to this tab.
     pub from_attachment: Option<(DocId, String)>,
+    /// The mobile host replaces the margin's floating tools with its own touch bar.
+    pub(crate) mobile_layout: bool,
     /// The zoom that shows pages at their printed size on this screen (Preferences ▸ Paper).
     pub actual_size_zoom: f32,
     pub zoom: f32,
@@ -1100,6 +1102,7 @@ impl DocView {
             actual_size_zoom: 1.0,
             zoom: defaults.zoom,
             fit: defaults.fit,
+            mobile_layout: false,
             layout: defaults.layout,
             continuous: defaults.continuous,
             show_page_gaps: defaults.show_page_gaps,

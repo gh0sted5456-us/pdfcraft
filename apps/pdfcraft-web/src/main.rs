@@ -23,6 +23,7 @@ fn main() {
                     if let Some(json) = cc.storage.and_then(|s| s.get_string("pdfcraft").or_else(|| s.get_string("printcraft"))) {
                         app.restore(&json);
                     }
+                    app.document_only = query_param("mobile").as_deref() == Some("1");
                     // `?file=<url>` opens a PDF from a URL (same-origin or CORS-enabled).
                     if let Some(url) = query_param("file") {
                         let inbox = app.startup_inbox.clone();
@@ -62,7 +63,8 @@ fn main() {
                         {
                             app.comment_prefs.author = author.chars().take(200).collect();
                         }
-                        bridge.listen(app.startup_inbox.clone(), cc.egui_ctx.clone());
+                        let inbox = if app.document_only { app.inbox.clone() } else { app.startup_inbox.clone() };
+                        bridge.listen(inbox, cc.egui_ctx.clone());
                         app.host_save = Some(bridge.save_fn());
                         app.host_dirty = Some(bridge.dirty_fn());
                         bridge.post_ready();
@@ -73,7 +75,7 @@ fn main() {
                     }
                     // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
                     // channel keeps the accessibility tree of every frame.
-                    if query_param("control").is_some() {
+                    if query_param("control").is_some() || app.document_only {
                         api::install(app.attach_control(&cc.egui_ctx));
                     }
                     Ok(Box::new(app))

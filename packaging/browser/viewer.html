@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="pdfcraft-ocr-worker" content="./pdfcraft-ocr-worker_loader.js">
+  <title>Runic</title>
+  <link rel="icon" href="icons/128.png">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header aria-label="Browser PDF controls">
+    <strong>Runic</strong>
+    <button id="open" type="button">Open local PDF</button>
+    <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+    <button id="load" type="button" hidden>Allow site and open PDF</button>
+    <button id="original" type="button" hidden>Use browser viewer</button>
+    <button id="retry" type="button" hidden>Retry pending save</button>
+    <button id="settings" type="button">Browser settings</button>
+    <span id="status" role="status" aria-live="polite">Starting Runic…</span>
+  </header>
+  <main><canvas id="pdfcraft" data-host="page" aria-label="Runic PDF editor"></canvas></main>
+  <script src="common.js"></script>
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

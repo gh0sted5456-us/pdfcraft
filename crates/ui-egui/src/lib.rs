@@ -589,6 +589,8 @@ pub struct PdfCraftApp {
     document_copy: Option<DocumentCopy>,
     pub unlock_prompt: Option<UnlockPrompt>,
     pub full_screen: bool,
+    /// A mobile embedding page owns navigation and touch tools around the document canvas.
+    pub document_only: bool,
     /// Files delivered asynchronously (web drag-and-drop, web file picker).
     pub inbox: Inbox,
     /// The browser's startup `?file=` download. Unlike a deliberate Open or drop, a late

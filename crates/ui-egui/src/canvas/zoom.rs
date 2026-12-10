@@ -125,12 +125,24 @@ impl DocView {
 
     /// The space above the first page and below the last: none while full screen fills the screen.
     pub(super) fn margin(&self) -> f32 {
-        if self.fills_screen() { 0.0 } else { MARGIN }
+        if self.fills_screen() {
+            0.0
+        } else if self.mobile_layout {
+            12.0
+        } else {
+            MARGIN
+        }
     }
 
     /// The least space beside the pages: none while full screen fills the screen.
     pub(super) fn side(&self) -> f32 {
-        if self.fills_screen() { 0.0 } else { SIDE }
+        if self.fills_screen() {
+            0.0
+        } else if self.mobile_layout {
+            12.0
+        } else {
+            SIDE
+        }
     }
 
     /// Whether full screen is playing a page transition (or holding the page before it until the

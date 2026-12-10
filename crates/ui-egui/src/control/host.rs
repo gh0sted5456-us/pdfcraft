@@ -79,6 +79,7 @@ impl Host for crate::PdfCraftApp {
         #[cfg(target_arch = "wasm32")]
         let pending_opens: Vec<Value> = Vec::new();
         json!({
+            "document_only": self.document_only,
             "side_panels": crate::side_panels::state(self),
             "docking": self.docking,
             "documents": docs,

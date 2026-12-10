@@ -227,6 +227,7 @@ impl PdfCraftApp {
             document_copy: None,
             unlock_prompt: None,
             full_screen: false,
+            document_only: false,
             inbox: Default::default(),
             startup_inbox: Default::default(),
             startup_superseded: false,
@@ -481,7 +482,7 @@ impl PdfCraftApp {
 
     /// Read mode and full screen hide the hotbar (the quick tools), and its tools window with it.
     pub(crate) fn hotbar_hidden(&self) -> bool {
-        self.mode == crate::Mode::Read || self.full_screen
+        self.mode == crate::Mode::Read || self.full_screen || self.document_only
     }
 
     /// The pages are covered, and no page key reaches them, a menu click's included: by a dialog or
@@ -925,6 +926,7 @@ impl PdfCraftApp {
         // page is drawn to see the change.
         let picks = self.quick_tool == QuickTool::Select;
         for view in &mut self.views {
+            view.mobile_layout = self.document_only;
             view.begin_render_frame();
             if !picks {
                 view.pending_pick = None;
@@ -962,11 +964,13 @@ impl PdfCraftApp {
             }
             return;
         }
-        self.sync_window_frame(&ctx);
-        if self.draws_window_frame() {
-            window_controls::resize_edges(&ctx);
+        if !self.document_only {
+            self.sync_window_frame(&ctx);
+            if self.draws_window_frame() {
+                window_controls::resize_edges(&ctx);
+            }
+            chrome::tab_strip(self, ui);
         }
-        chrome::tab_strip(self, ui);
         // A document can hide the toolbars, the menu and the panels around it in its tab (ISO
         // 32000-2 Table 147); the tab strip stays, and F8 brings the rest back (`viewer_prefs`).
         let hidden = self.hidden_interface();
@@ -1010,7 +1014,11 @@ impl PdfCraftApp {
         let t = theme::Tokens::get(&ctx);
         let background = t.pasteboard;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(background)).show(ui, |ui| {
-            if self.mode == Mode::AllTools && self.all_tools_full && !hidden.window_ui {
+            if self.document_only {
+                if let Some(index) = self.active {
+                    canvas::document_area(self, index, ui);
+                }
+            } else if self.mode == Mode::AllTools && self.all_tools_full && !hidden.window_ui {
                 all_tools_ui::show(self, ui);
             } else if self.mode == Mode::Read {
                 panes::page_area(self, ui);

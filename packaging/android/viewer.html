@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; worker-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'">
+  <meta name="pdfcraft-ocr-worker" content="./pdfcraft-ocr-worker_loader.js">
+  <title>Runic</title><link rel="stylesheet" href="mobile.css">
+</head><body>
+  <header aria-label="Document controls">
+    <img src="runic.png" width="32" height="32" alt="">
+    <div class="document-title"><span class="brand">Runic</span><strong id="title">Open a PDF</strong></div>
+    <button id="save" class="primary" type="button" data-command="file.save" disabled>Save</button>
+    <button id="more" type="button" aria-label="More actions" aria-haspopup="dialog" disabled>•••</button>
+  </header>
+  <main>
+    <canvas id="pdfcraft" data-host="page" aria-label="Runic PDF editor"></canvas>
+    <section id="empty" aria-label="Open a document">
+      <img src="runic.png" width="80" height="80" alt="">
+      <h1>Your documents</h1><p>Open a PDF to read, mark up or fill in.</p>
+      <button id="open" class="primary" type="button" disabled>Open PDF</button>
+      <button id="web" type="button" disabled>Open web PDF</button>
+      <p class="privacy">Editing stays on your device.<br>Saving creates a PDF copy.</p>
+    </section>
+  </main>
+  <div class="status-row"><span id="status" role="status" aria-live="polite">Starting Runic…</span><button id="retry" type="button" hidden>Retry save</button></div>
+  <nav aria-label="PDF tools" hidden id="tools">
+    <button type="button" data-command="view.hand_tool" aria-pressed="true">Read</button>
+    <button type="button" data-command="comment.highlight" aria-pressed="false">Highlight</button>
+    <button type="button" data-command="comment.ink" aria-pressed="false">Draw</button>
+    <button type="button" data-command="edit.text" aria-pressed="false">Text</button>
+  </nav>
+  <dialog id="actions" aria-labelledby="actions-title">
+    <div class="sheet-title"><h2 id="actions-title">Document</h2><button id="dismiss" type="button">Done</button></div>
+    <button id="open-more" type="button">Open PDF</button><button id="web-more" type="button">Open web PDF</button>
+    <div class="pair"><button type="button" data-command="edit.undo">Undo</button><button type="button" data-command="edit.redo">Redo</button></div>
+    <button type="button" data-command="page.rotate">Rotate page</button>
+    <button type="button" data-command="view.fit_one_page">Fit page</button>
+    <button type="button" data-command="view.fit_width_scrolling">Fit width</button>
+    <button type="button" data-command="view.select_tool">Select text or fill a form</button>
+    <button id="next" type="button" data-command="view.next_tab" hidden>Next document</button>
+    <button type="button" data-command="file.close">Close document</button>
+  </dialog>
+  <script type="module" src="android.js"></script>
+</body></html>

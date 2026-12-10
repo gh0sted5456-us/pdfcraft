@@ -208,6 +208,9 @@ impl crate::PdfCraftApp {
 
     /// The parts of the interface hidden in the active tab.
     pub fn hidden_interface(&self) -> HiddenInterface {
+        if self.document_only {
+            return HiddenInterface::ALL;
+        }
         self.active.and_then(|i| self.views.get(i)).map_or(HiddenInterface::NONE, |v| v.interface.hidden)
     }
 
