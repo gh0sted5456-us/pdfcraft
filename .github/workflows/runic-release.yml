@@ -124,10 +124,34 @@ jobs:
             if ($LASTEXITCODE) { throw "Classic UI regressions failed: $suite" }
           }
           ./packaging/windows/test-ui-build-inputs.ps1 -FingerprintRoot (Join-Path $env:CARGO_BUILD_BUILD_DIR 'x86_64-pc-windows-msvc/debug/.fingerprint')
+      - name: Set up Node for the browser bundle
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        env:
+          RUNNER_TOOL_CACHE: ${{ github.workspace }}/../.build/tools/node
+          RUNNER_TEMP: ${{ github.workspace }}/../.build/tmp
+        with:
+          node-version: '24.19.0'
+      - name: Build the optional browser extensions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = Split-Path $env:GITHUB_WORKSPACE -Parent
+          $bindgenInput = (Get-Content packaging/browser/inputs.json -Raw | ConvertFrom-Json).inputs | Where-Object name -eq 'wasm-bindgen'
+          $archive = Join-Path $project ".build/tools/$($bindgenInput.file)"
+          $tool = Join-Path $project $bindgenInput.root
+          New-Item -ItemType Directory -Path (Split-Path $archive),$tool -Force | Out-Null
+          Invoke-WebRequest -Uri $bindgenInput.url -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $bindgenInput.sha256) { throw 'wasm-bindgen input checksum mismatch' }
+          tar -xzf $archive -C $tool --strip-components=1
+          if ($LASTEXITCODE) { throw 'wasm-bindgen extraction failed' }
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE) { throw 'WASM target installation failed' }
+          ./packaging/browser/package.ps1 -Output (Join-Path $project '.build/browser-extensions')
+          if ($LASTEXITCODE) { throw 'Browser packaging failed' }
       - name: Build and inspect Windows packages
         shell: pwsh
         run: |
-          ./packaging/windows/package.ps1 -Arch x64
+          ./packaging/windows/package.ps1 -Arch x64 -BrowserBundle (Join-Path $env:GITHUB_WORKSPACE '../.build/browser-extensions')
           if ($LASTEXITCODE) { throw 'Windows packaging failed' }
           $msi = Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64.msi"
           Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$env:PDFCRAFT_VERSION-windows-x64.msi") -Destination $msi
