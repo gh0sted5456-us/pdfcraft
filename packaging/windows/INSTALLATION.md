@@ -2,28 +2,21 @@
 
 ## Runic browser extension preview
 
-Runic's desktop installer can offer Chrome and Firefox separately. Build the verified
-browser bundles first with `packaging/browser/package.ps1`, then pass that output folder
-as `-BrowserBundle` to `packaging/windows/package.ps1`. Packaging checks the browser host
-files against this checkout and refuses stale or incomplete input. The compiled MSI
-checker runs its browser selection assertions whenever bundles are supplied. Packaging
-without this input retains the desktop-only installer and makes no browser offer.
+Runic bundles the Chrome and Firefox extension files beside the application when
+`-BrowserBundle` is supplied to `package.ps1`. Settings → Browser extensions opens the
+optional setup guide. The MSI wizard has no browser checkboxes, saved browser preferences,
+Start menu setup shortcut or automatic guide launch. Bundling files does not install or
+enable an extension in a browser. The Runic uninstaller owns the bundled files.
 
-Both choices start unchecked. Selected files are installed under
-`<Runic install folder>/browser-extensions/chrome` and `firefox`; the ordinary Runic
-uninstaller owns those files. Choices are remembered for upgrades and can be changed
-from the setup maintenance page with Repair. Silent installs accept
-`INSTALLCHROMEEXTENSION=1` and/or `INSTALLFIREFOXEXTENSION=1` and never launch a browser.
-Interactive Finish opens a local setup guide only when a browser feature was selected;
-the guide is also available from the Start menu. Setup never changes browser policies,
-profiles, signing requirements or PDF defaults.
+Build the browser bundles first with `packaging/browser/package.ps1`. Packaging checks
+host files against the checkout and refuses stale or incomplete inputs. The compiled
+MSI checker verifies the guide is available without browser activation. A build without
+the bundle shows an explanation and a disabled setup action in Settings.
 
-Until publishing accounts and signed store packages exist, Chrome requires Load unpacked
-with Developer mode and Firefox requires Load Temporary Add-on after every Firefox
-restart. These are preview setup offers, not automatic persistent browser installs.
-Remove the loaded add-on in its browser before uninstalling Runic. A same-version local
-MSI candidate may reuse the already verified 1.0.22 native payload while carrying newer
-browser/installer files; its build receipt records those distinct component sources.
+Chrome requires Developer mode / Load unpacked. Firefox requires Load Temporary Add-on
+after every restart until Mozilla signing is available. Browser approval remains manual.
+Use the browser's own extensions settings to enable, disable or remove Runic; remove it
+there before uninstalling Runic. No profile, browser policy or PDF default is changed.
 
 The scope-policy material below documents the older shared installer fixtures. Current
 Runic desktop packaging uses the per-machine policy checked by `test-msi.ps1`.

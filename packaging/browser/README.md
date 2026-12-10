@@ -59,11 +59,11 @@ when Firefox closes. These steps are for testing, not consumer installation.
 
 ## Optional consumer installation
 
-The Windows packaging script accepts `-BrowserBundle <this package output>` and offers
-separate, unchecked Chrome and Firefox preview setup choices. It installs the selected
-bundle under Runic's own directory and opens a local guide after interactive Finish.
-This keeps unpacked Chrome's required files out of a temporary build directory. Browser
-confirmation still uses the developer steps above; Firefox installation remains temporary.
+The Windows packaging script accepts `-BrowserBundle <this package output>` and bundles
+both extensions under Runic's own directory. Settings → Browser extensions opens the
+opt-in setup guide. The installer neither prompts for browser choices nor launches the
+guide. Bundling files does not enable either extension. Browser confirmation uses the
+developer steps above; Firefox installation remains temporary.
 
 The owner currently has neither publishing account. Before the Windows installer can
 offer ordinary installation, publish Chrome through the Web Store and obtain Mozilla

@@ -24,11 +24,12 @@ pub enum PreferencesCategory {
     Pages,
     Security,
     Assistant,
+    Browsers,
     Updates,
 }
 
 impl PreferencesCategory {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Appearance,
         Self::Graphics,
         Self::Documents,
@@ -43,6 +44,7 @@ impl PreferencesCategory {
         Self::Security,
         Self::JavaScript,
         Self::Assistant,
+        Self::Browsers,
         Self::Updates,
     ];
 
@@ -62,6 +64,7 @@ impl PreferencesCategory {
             Self::Pages => "pages",
             Self::Security => "security",
             Self::Assistant => "assistant",
+            Self::Browsers => "browsers",
             Self::Updates => "updates",
         }
     }
@@ -70,7 +73,7 @@ impl PreferencesCategory {
         Self::ALL
             .into_iter()
             .find(|category| category.key() == value)
-            .ok_or_else(|| "preferences-category must be appearance, graphics, documents, paper, editing, pages, ocr, language, reading, identity, signing, security, javascript, assistant or updates".into())
+            .ok_or_else(|| "preferences-category must be appearance, graphics, documents, paper, editing, pages, ocr, language, reading, identity, signing, security, javascript, assistant, browsers or updates".into())
     }
 
     fn label(self) -> &'static str {
@@ -89,6 +92,7 @@ impl PreferencesCategory {
             Self::Pages => "Organize pages",
             Self::Security => "Security",
             Self::Assistant => "AI Assistant",
+            Self::Browsers => "Browser extensions",
             Self::Updates => "Updates",
         }
     }
@@ -123,6 +127,7 @@ impl PreferencesCategory {
             Self::Pages => "files",
             Self::Security => "shield",
             Self::Assistant => "sparkles",
+            Self::Browsers => "cloud",
             Self::Updates => "cloud",
         }
     }
@@ -157,6 +162,9 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             for category in PreferencesCategory::ALL {
+                                if category == PreferencesCategory::Browsers && !cfg!(target_os = "windows") {
+                                    continue;
+                                }
                                 let selected = app.preferences_category == category;
                                 let button = egui::Button::image_and_text(
                                     icons::image(category.icon(), 17.0, if selected { t.accent_text } else { t.icon }),
@@ -210,6 +218,7 @@ pub(crate) fn body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (boo
                                 PreferencesCategory::Pages => pages(ui, app),
                                 PreferencesCategory::Security => security(ui, app),
                                 PreferencesCategory::Assistant => connections = assistant(ui, app),
+                                PreferencesCategory::Browsers => crate::browser_extensions::preferences(ui, app),
                                 PreferencesCategory::Updates => crate::updates::preferences(ui, app),
                             }
                         });

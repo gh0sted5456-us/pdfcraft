@@ -107,16 +107,6 @@
     <SetProperty Id="INSTALLIMAGECONTEXTMENU" Value="1" After="AppSearch" Sequence="first"
         Condition="NOT INSTALLIMAGECONTEXTMENU AND (NOT IMAGECONTEXTMENURELEASE OR EXISTINGIMAGECONTEXTMENU)" />
     <UIRef Id="PdfcraftInstallerUI" />
-    <?if $(var.HasBrowserExtensions) = 1 ?>
-    <Property Id="INSTALLCHROMEEXTENSION" Secure="yes">
-      <RegistrySearch Id="RunicChromeChoice" Root="HKLM" Key="Software\Runic\BrowserExtensions" Name="Chrome" Type="raw" />
-    </Property>
-    <Property Id="INSTALLFIREFOXEXTENSION" Secure="yes">
-      <RegistrySearch Id="RunicFirefoxChoice" Root="HKLM" Key="Software\Runic\BrowserExtensions" Name="Firefox" Type="raw" />
-    </Property>
-    <CustomAction Id="OpenRunicBrowserSetup" Directory="SystemFolder" Execute="immediate" Return="ignore"
-        ExeCommand="&quot;[SystemFolder]explorer.exe&quot; &quot;[#RunicBrowserSetupGuide]&quot;" />
-    <?endif ?>
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="Runic">
@@ -140,24 +130,15 @@
       <?endif ?>
       <ComponentGroupRef Id="PdfcraftFiles" />
       <ComponentGroupRef Id="PdfcraftModels" />
+      <?if $(var.HasBrowserExtensions) = 1 ?>
+      <ComponentGroupRef Id="RunicChromeFiles" />
+      <ComponentGroupRef Id="RunicFirefoxFiles" />
+      <ComponentRef Id="RunicBrowserSetup" />
+      <?endif ?>
       <?if $(var.HasPrinterPackage) = 1 ?>
       <ComponentGroupRef Id="PdfcraftPrinterFiles" />
       <?endif ?>
     </Feature>
-    <?if $(var.HasBrowserExtensions) = 1 ?>
-    <Feature Id="RunicChromeExtension" Title="Chrome extension preview" Level="200">
-      <Level Value="1" Condition="INSTALLCHROMEEXTENSION = 1" />
-      <ComponentGroupRef Id="RunicChromeFiles" />
-      <ComponentRef Id="RunicChromePreference" />
-      <ComponentRef Id="RunicBrowserSetup" />
-    </Feature>
-    <Feature Id="RunicFirefoxExtension" Title="Firefox extension preview (temporary browser installation)" Level="200">
-      <Level Value="1" Condition="INSTALLFIREFOXEXTENSION = 1" />
-      <ComponentGroupRef Id="RunicFirefoxFiles" />
-      <ComponentRef Id="RunicFirefoxPreference" />
-      <ComponentRef Id="RunicBrowserSetup" />
-    </Feature>
-    <?endif ?>
   </Package>
 
   <Fragment>
@@ -168,16 +149,8 @@
     <ComponentGroup Id="RunicFirefoxFiles" Directory="BrowserFirefoxFolder">
       <Files Include="$(var.BrowserBundle)\runic-firefox\**" />
     </ComponentGroup>
-    <Component Id="RunicChromePreference" Directory="INSTALLFOLDER" Guid="3B54BFFB-EF6C-43B3-AED8-D6D50B3A04EB">
-      <RegistryValue Root="HKLM" Key="Software\Runic\BrowserExtensions" Name="Chrome" Value="1" Type="string" KeyPath="yes" />
-    </Component>
-    <Component Id="RunicFirefoxPreference" Directory="INSTALLFOLDER" Guid="5345464A-1253-47DB-9365-73F112158BA2">
-      <RegistryValue Root="HKLM" Key="Software\Runic\BrowserExtensions" Name="Firefox" Value="1" Type="string" KeyPath="yes" />
-    </Component>
     <Component Id="RunicBrowserSetup" Directory="BrowserExtensionsFolder" Guid="19A9B03D-15EB-4921-975D-1D360626B59E">
       <File Id="RunicBrowserSetupGuide" Source="$(var.BrowserSetupGuide)" Name="setup.html" KeyPath="yes" />
-      <Shortcut Id="RunicBrowserSetupShortcut" Directory="ProgramMenuFolder" Name="Runic browser extension setup"
-          Target="[#RunicBrowserSetupGuide]" WorkingDirectory="BrowserExtensionsFolder" />
     </Component>
     <?endif ?>
     <?if $(var.HasCraftFontLicences) = 1 ?>

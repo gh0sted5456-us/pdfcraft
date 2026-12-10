@@ -32,6 +32,23 @@ fn category_rail_switches_the_right_pane_without_losing_changes_or_moving_ok() {
 }
 
 #[test]
+fn browser_setup_is_optional_and_lives_only_in_its_settings_category() {
+    let mut h = harness(800.0);
+    assert!(h.query_by_label("Set up browser extensions…").is_none());
+    h.state_mut().set_option("preferences-category", "browsers").unwrap();
+    h.run_steps(6);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Set up browser extensions…");
+    h.get_by_label("Chrome and Firefox extensions are optional. Runic never enables them or changes your browser's PDF defaults automatically.");
+    if let Ok(path) = std::env::var("PDFCRAFT_BROWSER_SETTINGS_SHOT") {
+        let _gpu = crate::gpu();
+        h.render().unwrap().save(path).unwrap();
+    }
+    h.state_mut().set_option("preferences-category", "documents").unwrap();
+    h.run_steps(4);
+    assert!(h.query_by_label("Set up browser extensions…").is_none());
+}
+
+#[test]
 fn all_categories_stay_centered_and_bounded_in_both_themes() {
     for theme in ["light", "dark"] {
         for (width, height) in [(1200.0, 800.0), (640.0, 480.0)] {
