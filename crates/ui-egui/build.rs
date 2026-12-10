@@ -13,9 +13,10 @@
 //!   catalog) entry per locale that has a `pdfcraft.tsv`. Unset, or not a checkout (a warning),
 //!   it is empty and the interface is English only; with `CRAFT_I18N_REQUIRED=1` (CI and releases)
 //!   that is an error instead. Recipe: craft-i18n's `docs/integration.md`.
-//! - Lion PDF overlay, `i18n-lion/<locale>.tsv`: rows Lion PDF adds or changes, merged over the
-//!   locale's PdfCraft catalog; a locale only the overlay has (`en-gb`) is embedded from the
-//!   overlay alone, with or without `CRAFT_I18N_DIR`.
+//! - Runic overlay, `i18n-lion/<locale>.tsv`: rows Runic adds or changes. Each locale's
+//!   embedded app catalog is the overlay first, then craft-i18n's rows whose context and source
+//!   the overlay doesn't define (written to `OUT_DIR/i18n/<locale>.tsv`). A locale only the overlay
+//!   has (`en-gb`) is embedded from the overlay alone, with or without `CRAFT_I18N_DIR`.
 
 use std::fmt::Write as _;
 
@@ -64,9 +65,8 @@ fn craft_i18n() -> String {
             Vec::new()
         }
     };
-    // Lion PDF: its own rows and British English, over craft-i18n's catalogs.
     let entries = with_lion_overlay(entries);
-    let mut o = String::from("/// (locale, shared catalog, PdfCraft's catalog), one entry per locale; `\"\"` for a missing file.\n");
+    let mut o = String::from("/// (locale, shared catalog, Runic's catalog), one entry per locale; `\"\"` for a missing file.\n");
     o.push_str("pub static CRAFT_I18N: &craft_i18n::Embedded = &[\n");
     for (code, shared, app) in entries {
         // `{:?}` escapes the path (Windows backslashes) as a Rust string literal.
@@ -113,7 +113,7 @@ fn locales(dir: &std::path::Path) -> Result<Vec<Locale>, String> {
     Ok(out)
 }
 
-/// Lion PDF's overlay catalogs (`i18n-lion/<locale>.tsv`) merged into `entries`: see the module
+/// Runic's overlay catalogs (`i18n-lion/<locale>.tsv`) merged into `entries`: see the module
 /// documentation. A merged catalog is written to `OUT_DIR/i18n/`; an unreadable overlay is a
 /// warning and leaves the craft-i18n catalog as it is.
 fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
@@ -123,7 +123,10 @@ fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
     let _ = std::fs::create_dir_all(&out_dir);
     let overlay = |code: &str| -> Option<(std::path::PathBuf, String)> {
         let p = dir.join(format!("{code}.tsv"));
-        println!("cargo::rerun-if-changed={}", p.display());
+        // The directory already tracks new overlays; a missing watched file always reruns Cargo.
+        if p.is_file() {
+            println!("cargo::rerun-if-changed={}", p.display());
+        }
         let text = std::fs::read_to_string(&p).ok()?;
         Some((p, text))
     };
@@ -148,7 +151,7 @@ fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
         let upstream = match std::fs::read_to_string(&app) {
             Ok(t) => t,
             Err(e) => {
-                println!("cargo::warning={}: {e}; the Lion PDF overlay for {code} is not applied", app.display());
+                println!("cargo::warning={}: {e}; the Runic overlay for {code} is not applied", app.display());
                 out.push((code, shared, app));
                 continue;
             }
@@ -173,7 +176,7 @@ fn with_lion_overlay(entries: Vec<Locale>) -> Vec<Locale> {
         }
         let path = out_dir.join(format!("{code}.tsv"));
         if let Err(e) = std::fs::write(&path, merged) {
-            println!("cargo::warning={}: {e}; the Lion PDF overlay for {code} is not applied", path.display());
+            println!("cargo::warning={}: {e}; the Runic overlay for {code} is not applied", path.display());
             out.push((code, shared, app));
             continue;
         }
@@ -210,11 +213,11 @@ fn read<T>(path: &std::path::Path, fallback: &str, parse: impl Fn(&str) -> Resul
     r.ok()
 }
 
-/// A non-empty string field of someone's people.toml entry, as the builder call `.<method>("..")`; nothing when empty.
-fn name(method: &str, v: Option<&str>) -> String {
+/// A non-empty string field of someone's people.toml entry, as a Rust `Option<&str>` literal.
+fn name(v: Option<&str>) -> String {
     match v.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(x) => format!(".{method}({x:?})"),
-        None => String::new(),
+        Some(x) => format!("Some({x:?})"),
+        None => "None".into(),
     }
 }
 
@@ -232,9 +235,8 @@ fn rows(json: &Value, k: &str) -> Vec<Value> {
 
 fn generate(json: &Value, people: &toml::Table) -> String {
     let mut o = String::new();
-    let _ = writeln!(o, "/// The credits tables baked from contributors/contributors.json.");
-    let _ = writeln!(o, "pub(crate) fn credits() -> Credits {{");
-    let _ = writeln!(o, "    let contributors: Vec<Contributor> = vec![");
+    let _ = writeln!(o, "pub static TOTAL_COMMITS: u64 = {};", n(json, "commits"));
+    let _ = writeln!(o, "pub static CONTRIBUTORS: &[Contributor] = &[");
     for c in rows(json, "contributors") {
         let login = c.get("login").and_then(Value::as_str).unwrap_or("");
         if login.is_empty() {
@@ -249,10 +251,9 @@ fn generate(json: &Value, people: &toml::Table) -> String {
             .or_else(|| if synced { c.get("github_name").and_then(Value::as_str) } else { None });
         let _ = writeln!(
             o,
-            "        Contributor::new({login:?}){}{}.profile({:?}).counts({}, {}).lines({}, {}).binary({}, {}).active({}, {}),",
-            name("display_name", display),
-            name("real_name", field("real_name")),
-            format!("https://github.com/{login}"),
+            "    Contributor {{ login: {login:?}, display_name: {}, real_name: {}, prs: {}, commits: {}, lines_added: {}, lines_deleted: {}, binary_added: {}, binary_deleted: {}, first_commit: {}, last_commit: {} }},",
+            name(display),
+            name(field("real_name")),
             n(&c, "prs"),
             n(&c, "commits"),
             n(&c, "lines_added"),
@@ -263,12 +264,12 @@ fn generate(json: &Value, people: &toml::Table) -> String {
             s(&c, "last_commit"),
         );
     }
-    let _ = writeln!(o, "    ];");
-    let _ = writeln!(o, "    let models: Vec<ModelCredit> = vec![");
+    let _ = writeln!(o, "];");
+    let _ = writeln!(o, "pub static MODELS: &[Model] = &[");
     for m in rows(json, "models") {
         let _ = writeln!(
             o,
-            "        ModelCredit::new({}, {}, {}).work({}, {}, {}),",
+            "    Model {{ company: {}, model: {}, version: {}, commits: {}, lines_added: {}, lines_deleted: {} }},",
             s(&m, "company"),
             s(&m, "model"),
             s(&m, "version"),
@@ -277,8 +278,6 @@ fn generate(json: &Value, people: &toml::Table) -> String {
             n(&m, "lines_deleted"),
         );
     }
-    let _ = writeln!(o, "    ];");
-    let _ = writeln!(o, "    Credits::new(contributors, models, {})", n(json, "commits"));
-    let _ = writeln!(o, "}}");
+    let _ = writeln!(o, "];");
     o
 }

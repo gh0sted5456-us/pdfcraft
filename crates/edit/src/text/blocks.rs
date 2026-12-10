@@ -548,7 +548,7 @@ pub struct BlockStyle {
     /// How far across [`BlockStyle::cover`] may reach, whatever its padding: the edges of the words
     /// on either side that stay (user space).
     pub cover_between: Option<[f64; 2]>,
-    /// Lion PDF: correct the searchable OCR layer without painting over or revealing the scan.
+    /// Runic: correct the searchable OCR layer without painting over or revealing the scan.
     pub keep_invisible: bool,
 }
 

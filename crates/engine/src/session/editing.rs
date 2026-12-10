@@ -1,6 +1,6 @@
 #[cfg(test)]
 use super::check_refresh_panic;
-// Lion PDF: certificate security.
+// Runic: certificate security.
 use super::{
     Arc, DocId, Document, Edit, EditCtx, EditError, Label, MAX_UNDO, ObjectKind, OnceLock, RenderPool, Scope, Session, XFA_REMOVED_PREFIX,
     XFA_SCRIPTS_OFF, carry_verdict_marks, check_permission, comment_list, display_bytes, display_config, editor_signatures, guard, info_fields,
@@ -17,7 +17,7 @@ fn prepare_ocr_text_edit(editor: &mut crate::history::Editor, info: &pdfcraft_re
     Some(match edit {
         Edit::EditTextBlock { page, block, text, mut style } => {
             let plain = style == pdfcraft_edit::BlockStyle::default();
-            // Only invisible text is sampled; the blocks are usually cached from opening it. Lion PDF:
+            // Only invisible text is sampled; the blocks are usually cached from opening it. Runic:
             // an OCR correction (`keep_invisible`) keeps the scan as it is.
             if !style.keep_invisible
                 && style.cover.is_none()
@@ -190,7 +190,7 @@ impl Session {
             runner.doc.zoom = doc.js_zoom;
             runner.doc.page = doc.js_page;
             runner.doc.layers = crate::live_scripts::js_layers(&doc.info);
-            // Lion PDF: a script may change the form's structure only when the document allows it.
+            // Runic: a script may change the form's structure only when the document allows it.
             runner.allow_structure = structural_scripts;
             cx.js = Some(runner);
         }

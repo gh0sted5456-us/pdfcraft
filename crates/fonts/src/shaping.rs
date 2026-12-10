@@ -35,7 +35,7 @@ pub enum ShapedScript {
 }
 
 impl ShapedScript {
-    pub fn font(self) -> Option<&'static crate::EmbeddedFace> {
+    pub fn font(self) -> Option<&'static crate::CraftFont> {
         match self {
             Self::Arabic => crate::document_arabic_font(),
             Self::Hebrew => crate::document_hebrew_font(false),

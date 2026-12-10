@@ -42,6 +42,32 @@ try {
   $env:CARGO_TARGET_DIR = Join-Path $fixture 'explicit-cache'
   Set-ProjectBuildEnvironment $source
   if ($env:CARGO_TARGET_DIR -ne (Join-Path $fixture 'explicit-cache')) { throw 'Owned explicit cache override was lost' }
+  $outside = Join-Path (Split-Path $fixture -Parent) ('lion-owned-cache-' + [guid]::NewGuid().ToString('N'))
+  $alias = Join-Path $fixture '.build/intermediate'
+  $deniedAlias = Join-Path $fixture '.build/dist'
+  $linkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+  try {
+    New-Item -ItemType Directory -Path $outside | Out-Null
+    Remove-Item -LiteralPath $alias -Force
+    New-Item -ItemType $linkType -Path $alias -Target $outside | Out-Null
+    @{ storageRouting = @{ activeDriveRoots = @($drive); activeCacheRoots = @($outside); minimumFreeBytes = 0 } } |
+      ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixture 'DependencyManifest.json')
+    $env:CARGO_BUILD_BUILD_DIR = $null
+    Set-ProjectBuildEnvironment $source
+    if ($env:CARGO_BUILD_BUILD_DIR -ne $outside) { throw 'Approved default cache junction was rejected' }
+    Remove-Item -LiteralPath $deniedAlias -Force
+    New-Item -ItemType $linkType -Path $deniedAlias -Target $outside | Out-Null
+    @{ storageRouting = @{ activeDriveRoots = @($drive); activeCacheRoots = @(); minimumFreeBytes = 0 } } |
+      ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixture 'DependencyManifest.json')
+    $rejected = $false
+    try { Set-ProjectBuildEnvironment $source } catch { $rejected = $true }
+    if (-not $rejected) { throw 'Unapproved default junction escaped ownership checks' }
+  } finally {
+    foreach ($link in @($alias,$deniedAlias)) {
+      if ((Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue).LinkType -in @('Junction','SymbolicLink')) { Remove-Item -LiteralPath $link -Force }
+    }
+    if (Test-Path -LiteralPath $outside) { Remove-Item -LiteralPath $outside -Force }
+  }
   @{ storageRouting = @{ activeDriveRoots = @('Z:\'); activeCacheRoots = @(); minimumFreeBytes = 0 } } |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixture 'DependencyManifest.json')
   $rejected = $false

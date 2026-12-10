@@ -988,7 +988,7 @@ fn undo_to_the_opened_file_is_not_dirty() {
     let opened = Arc::new(fixture(2));
     let id = session.open("existing.pdf", None, opened.clone(), None).unwrap();
     assert!(!session.get(id).unwrap().dirty);
-    assert!(session.recovery_snapshot(id).is_none());
+    assert!(session.autosave_snapshots().is_empty());
 
     session.apply(id, Edit::DeletePages { pages: vec![0] }).unwrap();
     assert_eq!(session.get(id).unwrap().info.pages.len(), 1);
@@ -997,7 +997,7 @@ fn undo_to_the_opened_file_is_not_dirty() {
     assert!(!document.dirty, "the opened bytes are the saved version");
     assert_eq!(document.bytes, opened);
     assert_eq!(document.info.pages.len(), 2);
-    assert!(session.recovery_snapshot(id).is_none(), "nothing unsaved to recover");
+    assert!(session.autosave_snapshots().is_empty(), "nothing unsaved to recover");
 
     session.redo(id).unwrap();
     assert!(session.get(id).unwrap().dirty);
@@ -2289,49 +2289,47 @@ fn render_password_for_recovers_the_user_password_of_older_revisions() {
 #[test]
 fn autosave_snapshots_only_changed_documents() {
     let (mut s, id) = session_with(2);
-    let entry = |s: &Session| s.autosave_docs().find(|(d, ..)| *d == id).unwrap();
-    assert!(!entry(&s).2);
-    assert!(s.recovery_snapshot(id).is_none(), "clean documents are not snapshotted");
+    assert!(!s.has_pending_autosave());
+    assert!(s.autosave_snapshots().is_empty(), "clean documents are not snapshotted");
     s.apply(id, Edit::RotatePages { pages: vec![0], degrees: 90 }).unwrap();
-    let (_, first, dirty) = entry(&s);
-    assert!(dirty);
-    let snap = s.recovery_snapshot(id).unwrap();
-    assert_eq!(snap.bytes, s.get(id).unwrap().bytes, "the working file");
-    assert_eq!(entry(&s).1, first, "taking a snapshot marks nothing");
+    assert!(s.has_pending_autosave());
+    assert!(s.has_pending_autosave(), "checking a deadline must not consume a snapshot");
+    let snaps = s.autosave_snapshots();
+    assert!(!s.has_pending_autosave());
+    assert_eq!(snaps.len(), 1);
+    assert_eq!(snaps[0].bytes, s.get(id).unwrap().bytes, "the working file");
+    assert!(s.autosave_snapshots().is_empty(), "nothing new since the last snapshot");
     s.apply(id, Edit::DeletePages { pages: vec![1] }).unwrap();
-    assert_ne!(entry(&s).1, first, "an edit is a new generation");
-    let second = entry(&s).1;
+    assert_eq!(s.autosave_snapshots().len(), 1);
     s.undo(id).unwrap();
     assert!(s.get(id).unwrap().dirty, "the rotation is still unsaved");
-    assert!(entry(&s).2 && entry(&s).1 != second, "undo that leaves unsaved work is a change");
-    assert!(s.recovery_snapshot(id).is_some());
+    assert_eq!(s.autosave_snapshots().len(), 1, "undo that leaves unsaved work is a change");
     s.undo(id).unwrap();
     assert!(!s.get(id).unwrap().dirty, "undo back to the opened file is saved");
-    assert!(s.recovery_snapshot(id).is_none(), "a clean document needs no recovery");
+    assert!(s.autosave_snapshots().is_empty(), "a clean document needs no recovery");
     let saved = s.save_bytes(id).unwrap();
     s.mark_saved(id, saved, None).unwrap();
-    assert!(!entry(&s).2 && s.recovery_snapshot(id).is_none(), "saved documents need no recovery");
+    assert!(s.autosave_snapshots().is_empty(), "saved documents need no recovery");
 }
 
 #[test]
 fn autosave_snapshots_a_new_unsaved_document_once() {
     let (mut s, clean) = session_with(1);
     let id = s.open_new("Untitled.pdf", Arc::new(fixture(1))).unwrap();
-    let dirty: Vec<(DocId, u64)> = s.autosave_docs().filter(|d| d.2).map(|d| (d.0, d.1)).collect();
-    assert_eq!(dirty.len(), 1, "the new document is unsaved work");
-    assert_eq!(dirty[0].0, id);
-    assert!(s.recovery_snapshot(clean).is_none(), "the clean document stays out");
-    assert_eq!(s.recovery_snapshot(id).unwrap().doc, id);
+    let snaps = s.autosave_snapshots();
+    assert_eq!(snaps.len(), 1, "the new document is unsaved work");
+    assert_eq!(snaps[0].doc, id);
+    assert!(snaps.iter().all(|x| x.doc != clean), "the clean document stays out");
+    assert!(s.autosave_snapshots().is_empty(), "nothing new since the last snapshot");
     s.apply(id, Edit::RotatePages { pages: vec![0], degrees: 90 }).unwrap();
-    let after = s.autosave_docs().find(|d| d.0 == id).unwrap().1;
-    assert_ne!(after, dirty[0].1, "a later edit is a new generation");
+    assert_eq!(s.autosave_snapshots().len(), 1, "a later edit is snapshotted again");
 }
 
 #[test]
 fn recovered_documents_reopen_unsaved_at_their_original_path() {
     let (mut s, id) = session_with(2);
     s.apply(id, Edit::DeletePages { pages: vec![1] }).unwrap();
-    let snap = s.recovery_snapshot(id).unwrap();
+    let snap = s.autosave_snapshots().remove(0);
     // A new session after a crash.
     let mut s2 = Session::new();
     let rid = s2.open(snap.name.clone(), None, snap.bytes.clone(), None).unwrap();
@@ -2340,7 +2338,7 @@ fn recovered_documents_reopen_unsaved_at_their_original_path() {
     assert!(d.dirty);
     assert_eq!(d.path.as_deref(), Some("/docs/report.pdf"));
     assert_eq!(d.info.pages.len(), 1, "the edit survived");
-    assert!(s2.autosave_docs().any(|(d, _, dirty)| d == rid && dirty), "listed as unsaved work");
+    assert!(s2.autosave_snapshots().is_empty(), "already in the recovery store");
 }
 
 fn outline_titles(items: &[pdfcraft_render::OutlineItem]) -> Vec<String> {
@@ -3220,8 +3218,9 @@ fn password_field_values_are_kept_in_memory_but_written_to_no_file() {
     assert!(!appears_in_pdf(&saved, "*******"), "the typed length is not kept in the appearance");
     assert!(!appears_in_pdf(&s.save_full_bytes(id).unwrap(), "hunter2"), "a full rewrite");
     assert!(!appears_in_pdf(&s.reduced_bytes(id).unwrap().0, "hunter2"), "Reduce File Size");
-    let snap = s.recovery_snapshot(id).expect("the document has unsaved work");
-    assert!(!appears_in_pdf(&snap.bytes, "hunter2"), "the recovery snapshot");
+    let snaps = s.autosave_snapshots();
+    assert_eq!(snaps.len(), 1);
+    assert!(!appears_in_pdf(&snaps[0].bytes, "hunter2"), "the recovery snapshot");
     // New files built from its pages too (#3943 review): Extract copies the fields of the pages it
     // takes, and Split writes each part the same way.
     let extracted = s.extract(id, &[0]).unwrap();
@@ -3418,9 +3417,10 @@ fn xfa_password_field_values_are_not_saved_in_datasets_or_widgets() {
         assert!(!appears_in_pdf(&s.save_full_bytes(id).unwrap(), leak), "save_full_bytes leaked {leak}");
         assert!(!appears_in_pdf(&s.reduced_bytes(id).unwrap().0, leak), "reduced_bytes leaked {leak}");
     }
-    let snap = s.recovery_snapshot(id).expect("the document has unsaved work");
+    let snaps = s.autosave_snapshots();
+    assert_eq!(snaps.len(), 1);
     for leak in ["hunter2", "secret1", "*******"] {
-        assert!(!appears_in_pdf(&snap.bytes, leak), "autosave snapshot leaked {leak}");
+        assert!(!appears_in_pdf(&snaps[0].bytes, leak), "autosave snapshot leaked {leak}");
     }
 
     // Reopening the saved file in a new session leaves the password field empty (it does not
@@ -6509,7 +6509,7 @@ fn a_metadata_edit_keeps_the_regenerated_state() {
 }
 
 #[test]
-#[ignore = "Lion PDF refuses edits a certification does not permit (check_certified_edit)"]
+#[ignore = "Runic refuses edits a certification does not permit (check_certified_edit)"]
 fn a_metadata_edit_that_changes_a_verdict_redraws_it() {
     // A certification that allows no changes: setting the title invalidates the signature, and
     // the page has to say so rather than keep the valid state it drew.
@@ -7987,6 +7987,29 @@ fn comparing_two_versions_of_a_document() {
 
 /// Built-in and custom actions run their steps on a file (with JavaScript on), report each
 /// step's progress, and fail cleanly on a file that is not a PDF.
+#[test]
+fn marking_a_deletion_on_a_page_the_newer_file_lacks() {
+    let mut s = Session::new().with_clock(|| 1_700_000_000);
+    let text = |n: usize| {
+        (1..=n).map(|i| format!("Row {i} of the schedule.")).collect::<Vec<_>>().join(
+            "
+
+",
+        )
+    };
+    let v1 = s.create_from_text("t", &text(120)).unwrap();
+    let v2 = s.create_from_text("t", &text(20)).unwrap();
+    let old = s.open("v1.pdf", None, v1, None).unwrap();
+    let new = s.open("v2.pdf", None, v2, None).unwrap();
+    assert!(s.get(old).unwrap().info.pages.len() > 1 && s.get(new).unwrap().info.pages.len() == 1);
+    // Page 2 of the older file has no counterpart in the one-page newer file.
+    let c = s.compare_pages(old, new, &[1]).unwrap();
+    assert!(!c.changes.is_empty() && c.changes.iter().all(|ch| ch.kind == compare::Kind::Deleted), "{:?}", c.changes);
+    assert!(s.mark_differences_of(old, new, &[1]).unwrap() > 0);
+    let marks: Vec<_> = s.get(new).unwrap().info.annotations.iter().filter(|a| a.author.as_deref() == Some("Compare")).map(|a| a.page).collect();
+    assert!(!marks.is_empty() && marks.iter().all(|&p| p == 0), "{marks:?}");
+}
+
 #[test]
 fn actions_run_their_steps_on_files() {
     let s = Session::new();
@@ -12273,7 +12296,7 @@ fn undo_never_makes_an_unsaved_document_clean() {
     s.apply(new, Edit::RotatePages { pages: vec![0], degrees: 90 }).unwrap();
     s.undo(new).unwrap();
     assert!(s.get(new).unwrap().dirty, "a new document is unsaved until it is saved");
-    assert!(s.recovery_snapshot(new).is_some(), "and still needs recovery");
+    assert_eq!(s.autosave_snapshots().len(), 1, "and still needs recovery");
     s.revert(new).unwrap();
     assert!(s.get(new).unwrap().dirty, "Revert goes back to the created bytes, which aren't saved anywhere");
 
@@ -14546,6 +14569,44 @@ fn image_transform_engine_refuses_singular_matrices_without_mutation() {
     }
 }
 
+/// A PDF used as a watermark or background has a page copied into the document: one whose
+/// security settings withhold copying (Table 22, bit 5) or assembly (bit 11) is refused, as a
+/// Combine source is. The same source is refused as a background and as a custom stamp's picture;
+/// one that only withholds modifying, or withholds nothing, is accepted.
+#[test]
+fn restricted_pdf_mark_sources_are_refused() {
+    let file = |bytes: Arc<Vec<u8>>| MarkFile { name: "src.pdf".into(), bytes, page: 0 };
+    let mark = |kind: &str, bytes: Arc<Vec<u8>>| match kind {
+        "watermark" => Edit::AddWatermark { pages: vec![0], settings: Watermark::default(), replace: false, file: Some(file(bytes)) },
+        "background" => Edit::AddBackground { pages: vec![0], settings: Background::default(), replace: false, file: Some(file(bytes)) },
+        _ => Edit::AddCustomStamp {
+            page: 0,
+            rect: [100.0, 100.0, 200.0, 200.0],
+            name: "Stamp".into(),
+            file: file(bytes),
+            author: "Test".into(),
+            line: None,
+        },
+    };
+    for kind in ["watermark", "background", "stamp"] {
+        let (mut s, id) = session_with(1);
+        // Copying pages needs copying (bit 5) and assembly (bit 11); at this revision (6, AES-256)
+        // the check reads no other bit, so each is withheld on its own.
+        for withheld in [0b1_0000, 0b100_0000_0000] {
+            let before = s.get(id).unwrap().bytes.clone();
+            let err = s.apply(id, mark(kind, protected("", "owner", -1 ^ withheld))).unwrap_err();
+            assert_eq!(err, EditError::Source("src.pdf: its security settings don't allow copying pages".into()), "{kind}");
+            let doc = s.get(id).unwrap();
+            assert_eq!(doc.bytes, before, "{kind}: the document's bytes are unchanged");
+            assert!(!doc.dirty, "{kind}: the document is not dirty");
+            assert!(doc.info.outline.is_empty() && doc.can_undo().is_none(), "{kind}: nothing changed");
+        }
+        // A source that only withholds modifying (bit 4) is still accepted, as is an unrestricted one.
+        s.apply(id, mark(kind, protected("", "owner", -1 ^ 0b1000))).unwrap();
+        s.apply(id, mark(kind, protected("", "owner", -1))).unwrap();
+    }
+}
+
 /// The renderer's check covers a redaction applied inside a batch too, with the marks as they
 /// were when it ran: one the batch itself added is checked, and text a later edit of the batch
 /// puts back under a mark refuses the whole batch.
@@ -16288,7 +16349,7 @@ fn inline_conversions_refuse_office_documents_without_running_libreoffice() {
     assert!(s.as_pdf_inline("scan.jpg", &Arc::new(jpeg_bytes())).unwrap().starts_with(b"%PDF-"));
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 /// #2228: Duplicate pages with new field names gives the copy a field of its own. Filling it in
 /// leaves the original alone; the repair log names the rename (and the scripts caveat), the
 /// undo step's label says fields were renamed, and undo takes the copy away again.

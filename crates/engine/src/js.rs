@@ -478,7 +478,7 @@ pub struct JsRunner {
     // The last callback's snapshot. A calculation chain changes one or two values per callback,
     // so the next callback patches those entries instead of rebuilding every field.
     last_snapshot: Option<std::sync::Arc<Vec<pdfcraft_js::FieldState>>>,
-    /// Lion PDF: a script may add or remove field items, colours or actions only where the
+    /// Runic: a script may add or remove field items, colours or actions only where the
     /// document allows changes (not certified, modification permitted).
     pub(crate) allow_structure: bool,
 }
@@ -2285,7 +2285,7 @@ mod icon_mixed_review_tests {
     }
 }
 
-// ── Lion PDF: document actions editor (Open, WillSave, WillPrint) ──
+// ── Runic: document actions editor (Open, WillSave, WillPrint) ──
 
 pub const DOCUMENT_EVENTS: [&str; 3] = ["Open", "WillSave", "WillPrint"];
 
@@ -2337,7 +2337,7 @@ pub(crate) fn structural_changes(changes: &[FieldChange]) -> bool {
 }
 
 impl crate::Document {
-    /// Lion PDF: the document's lifecycle scripts, by event ([`DOCUMENT_EVENTS`]), for the
+    /// Runic: the document's lifecycle scripts, by event ([`DOCUMENT_EVENTS`]), for the
     /// Document JavaScript actions editor.
     pub fn document_actions(&self) -> Vec<(String, String)> {
         let Some(editor) = &self.editor else { return Vec::new() };
@@ -2354,14 +2354,14 @@ impl crate::Document {
 }
 
 impl Session {
-    /// Lion PDF: run field `field`'s `trigger` actions and hand back what they showed.
+    /// Runic: run field `field`'s `trigger` actions and hand back what they showed.
     pub fn run_field_event(&mut self, id: DocId, field: &str, trigger: pdfcraft_forms::Trigger) -> Result<JsOutput, EditError> {
         self.field_trigger(id, field, 0, trigger)?;
         Ok(self.take_js_output(id))
     }
 }
 
-/// Lion PDF: document actions (Document JavaScript actions editor).
+/// Runic: document actions (Document JavaScript actions editor).
 #[cfg(test)]
 mod document_action_tests {
     use super::*;

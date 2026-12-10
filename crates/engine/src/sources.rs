@@ -50,7 +50,7 @@ pub(crate) fn open_source_into(name: &str, bytes: &Arc<Vec<u8>>, dest: &pdfcraft
 
 /// Import the comments of `src` onto the pages of `doc` with the same numbers.
 pub(crate) fn import_pdf_comments(doc: &mut pdfcraft_cos::Document, src: &pdfcraft_cos::Document) -> Result<(), EditError> {
-    // Lion PDF: a source that forbids copying keeps its comments.
+    // Runic: a source that forbids copying keeps its comments.
     if src.permissions().is_some_and(|p| !p.copy()) {
         return Err(EditError::NotPermitted("copying comments from the source PDF"));
     }

@@ -464,7 +464,7 @@ impl eframe::App for NativeWindows {
         for window in &mut self.windows {
             window.app.copy_shared_settings_from(&self.root);
             window.app.motion.reduced = self.root.motion.reduced;
-            let title = window.app.active.and_then(|i| crate::canvas::tab_label(&window.app, i)).unwrap_or_else(|| "PdfCraft".to_owned());
+            let title = window.app.active.and_then(|i| crate::canvas::tab_label(&window.app, i)).unwrap_or_else(|| "Runic".to_owned());
             let mut builder = egui::ViewportBuilder::default()
                 .with_title(title)
                 .with_inner_size([1100.0, 760.0])

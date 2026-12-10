@@ -1,3 +1,5 @@
+> Lion PDF restoration (2026-12-04): the application no longer displays the upstream Contributors or Models tabs. The data and this upstream credit-workflow reference are retained for provenance; required copyright and license notices remain in the distribution.
+
 # Contributors in the About window
 
 **About ▸ Contributors** credits everyone who contributed to PdfCraft, and **About ▸ Models** credits
@@ -22,7 +24,7 @@ the AI models named in `Co-Authored-By` trailers.
 
 ## In PdfCraft
 
-- The About window is the hosted About opened by `open_about` in `crates/ui-egui/src/dialogs/about.rs` (Help ▸ About, `help.about`).
+- The About window is the `Dialog::About` arm in `crates/ui-egui/src/dialogs.rs` (Help ▸ About, `help.about`).
 
 ## Credit yourself
 

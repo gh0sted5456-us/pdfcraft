@@ -20,7 +20,7 @@ use windows_core::{AgileReference, Error, Interface, Result};
 
 pub fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-        .map_err(|_| Error::new(windows_core::HRESULT(0x80004005u32 as i32), "PdfCraft printer operation failed"))?
+        .map_err(|_| Error::new(windows_core::HRESULT(0x80004005u32 as i32), "Runic printer operation failed"))?
 }
 
 fn failure(message: impl AsRef<str>) -> Error {
@@ -104,7 +104,7 @@ fn start(instance: &IBackgroundTaskInstance, session: &PrintWorkflowVirtualPrint
 fn print_job(args: &PrintWorkflowVirtualPrinterDataAvailableEventArgs, canceled: &AtomicBool) -> Result<()> {
     let content = args.SourceContent()?;
     if content.ContentType()? != "application/oxps" {
-        return Err(failure("PdfCraft requires OpenXPS print content"));
+        return Err(failure("Runic requires OpenXPS print content"));
     }
     let input = content.GetInputStream()?;
     let buffer = Buffer::Create(64 * 1024)?;

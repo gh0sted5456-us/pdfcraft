@@ -2481,9 +2481,9 @@ fn remove_image_crop(doc: &mut Document, p: &pdfcraft_model::Page, all: &[Conten
         return Err(EditError::Invalid(if !crops(ops.len())?.is_empty() {
             "the image's crop may also clip what a content stream that is damaged or can't be decoded draws, so it isn't removed".into()
         } else if img.has_editor_crop() {
-            "the image's PdfCraft crop cannot be safely removed from its current scope".into()
+            "the image's Runic crop cannot be safely removed from its current scope".into()
         } else {
-            "the image has no PdfCraft crop to remove".into()
+            "the image has no Runic crop to remove".into()
         }));
     }
     let crops = crops_there;
@@ -2552,7 +2552,7 @@ pub fn change_image(doc: &mut Document, page: usize, index: usize, change: &Imag
             res.set(b"XObject".to_vec(), Object::Dict(xo));
             resources = Some(res);
             let paint = Op::new("Do", vec![Object::name(&name)]);
-            // Lion PDF: grouped Form artwork can be replaced with a picture too.
+            // Runic: grouped Form artwork can be replaced with a picture too.
             if img.is_form {
                 if !img.replacement_matrix.iter().all(|value| value.is_finite()) {
                     return Err(EditError::Invalid("the artwork placement is not finite".into()));
@@ -2780,7 +2780,7 @@ pub(crate) fn translate_images(doc: &mut Document, page: usize, indexes: &[usize
     translate_images_each(doc, page, &moves)
 }
 
-/// Lion PDF: move each image by its own offset (Align and Distribute).
+/// Runic: move each image by its own offset (Align and Distribute).
 pub(crate) fn translate_images_each(doc: &mut Document, page: usize, moves: &[(usize, [f64; 2])]) -> Result<(), EditError> {
     if moves.is_empty() {
         return Ok(());

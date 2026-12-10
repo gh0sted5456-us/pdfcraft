@@ -1,69 +1,81 @@
-//! Community links: the About dialog shows the credits, and the home screen's community card
-//! closes for the run.
+//! Runic keeps its own interface without upstream community promotion.
 
-use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
-use pdfcraft_ui_egui::PdfCraftApp;
+use egui_kittest::{Harness, kittest::Queryable};
+use pdfcraft_ui_egui::{Dialog, PdfCraftApp};
 
 fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, PdfCraftApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
-        crate::support::install_runtime(&cc.egui_ctx);
-        {
-            let mut app = crate::control::new_app();
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
-            setup(&mut app);
-            app
-        }
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        setup(&mut app);
+        app
     });
     h.run_steps(4);
     h
 }
 
-#[test]
-fn home_community_card_closes_for_this_run() {
-    let mut h = harness(|_| {});
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Upstream PdfCraft community");
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Upstream PdfCraft community").get_by_label("Close").click();
-    h.run_steps(2);
-    assert!(h.state().community_card_closed);
-    assert!(h.query_by_label("Upstream PdfCraft community").is_none());
-    assert!(h.query_by_label("Join the ArtCraft Discord").is_none());
-    // Not remembered: a fresh app shows the card again.
-    assert!(!crate::control::new_app().community_card_closed);
-}
-
-/// Runs frames until the node labelled `label` exists and has stopped moving, then returns it. A table row is named by
-/// its first cell, so a name may be the row's and its cell's: the first (outer) node is the one returned.
-///
-/// The About dialog is a modal centred on its own size, and switching tabs changes that size, so
-/// for a few frames afterwards the modal grows and recentres and every control in it moves. A
-/// fixed number of frames is a guess at how long that takes: it was too few after the 0.5.0
-/// contributors refresh (78 names instead of 5) on some machines, the click on Table landed where
-/// the button had been, and the table never opened (#671).
-fn settled<'a>(h: &'a mut Harness<'static, PdfCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
-    let mut last = None;
-    for _ in 0..60 {
-        h.run_steps(1);
-        let now = h.query_all_by_label(label).next().map(|n| n.rect());
-        if now.is_some() && now == last {
-            return h.query_all_by_label(label).next().expect("the node was just found");
-        }
-        last = now;
+fn no_promotion(h: &Harness<'static, PdfCraftApp>) {
+    for label in [
+        "ArtCraft Community",
+        "Upstream PdfCraft community",
+        "Join our Discord",
+        "PdfCraft web page",
+        "PdfCraft on GitHub",
+        "ArtCraft website",
+        "Hide community card",
+        "Based on PdfCraft by the ArtCraft team and community.",
+        "Contributors",
+        "Models",
+    ] {
+        assert!(h.query_by_label(label).is_none(), "unexpected upstream promotion: {label}");
     }
-    panic!("{label:?} never appeared or never stopped moving");
 }
 
 #[test]
-fn about_dialog_has_contributors_and_models_tabs() {
-    let mut h = harness(|app| app.set_option(&egui::Context::default(), "dialog", "about").unwrap());
-    settled(&mut h, "Contributors").click();
-    // The owner is always in the compiled-in credits (contributors/contributors.json), shown by username.
-    settled(&mut h, "@echelon");
-    settled(&mut h, "Table").click();
-    settled(&mut h, "PRs");
-    settled(&mut h, "Display name").click();
-    settled(&mut h, "Brandon Thomas");
-    settled(&mut h, "Models").click();
-    h.run_steps(4);
-    assert!(h.query_all_by_label("Anthropic").count() >= 1);
+fn home_keeps_tools_without_upstream_promotion_even_with_old_settings() {
+    let h = harness(|app| app.restore(r#"{"show_community":true}"#));
+    h.get_by_label("Welcome to Runic");
+    h.get_by_label("Recommended tools");
+    h.get_by_label("Runic works offline. No telemetry, no account, and no cloud processing unless you add a provider.");
+    h.get_by_label("Open file");
+    no_promotion(&h);
+    assert!(!h.state().persist().contains("show_community"));
+}
+
+#[test]
+fn removed_help_commands_cannot_open_upstream_pages() {
+    let mut h = harness(|_| {});
+    h.get_by_label("Help").click();
+    h.run_steps(2);
+    no_promotion(&h);
+    for command in ["help.discord", "help.app_page", "help.github", "help.website"] {
+        assert!(pdfcraft_engine::commands::command(command).is_none());
+        assert!(!h.state_mut().execute(command));
+        assert!(h.state().last_opened_url.is_none());
+    }
+}
+
+#[test]
+fn about_shows_lion_identity_without_upstream_promotion() {
+    let h = harness(|app| app.dialog = Some(Dialog::About));
+    h.get_by_label("Runic application icon");
+    h.get_by_label("Personal build by @gh0sted5456-us");
+    no_promotion(&h);
+}
+
+#[test]
+fn about_brand_and_owner_remain_centered_at_normal_and_narrow_widths() {
+    for width in [1400.0, 640.0] {
+        let mut h = Harness::builder().with_size(egui::vec2(width, 850.0)).build_eframe(|_| {
+            let mut app = PdfCraftApp::new();
+            app.set_option("language", "en").unwrap();
+            app.dialog = Some(Dialog::About);
+            app
+        });
+        h.run_steps(8);
+        for label in ["Runic", "Personal build by @gh0sted5456-us"] {
+            assert!((h.get_by_label(label).rect().center().x - width / 2.0).abs() < 1.5, "{label} is off center at {width}");
+        }
+        no_promotion(&h);
+    }
 }

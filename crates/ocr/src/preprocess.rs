@@ -108,12 +108,12 @@ pub struct InverseTransform {
 }
 
 impl InverseTransform {
-    /// Lion PDF: the affine map `(x, y) → (a·x + c·y + e, b·x + d·y + f)`.
+    /// Runic: the affine map `(x, y) → (a·x + c·y + e, b·x + d·y + f)`.
     pub fn from_affine(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) -> InverseTransform {
         InverseTransform { a, b, c, d, e, f }
     }
 
-    /// Lion PDF: this map after `inner` (a point goes through `inner`, then this).
+    /// Runic: this map after `inner` (a point goes through `inner`, then this).
     pub fn after(&self, inner: &InverseTransform) -> InverseTransform {
         compose(self, inner)
     }

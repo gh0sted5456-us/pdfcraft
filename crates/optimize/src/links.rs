@@ -174,7 +174,7 @@ fn referenced_names(doc: &Document) -> HashSet<Vec<u8>> {
     if let Some(r) = doc.root() {
         stack.push(Object::Ref(r));
     }
-    // Lion PDF: the catalog may name its opening destination directly, without a GoTo action.
+    // Runic: the catalog may name its opening destination directly, without a GoTo action.
     if let Some(name) = doc
         .root()
         .and_then(|r| doc.get(r).as_dict().and_then(|c| c.get(b"OpenAction").cloned()))

@@ -22,6 +22,7 @@ fn help_flags_print_full_usage_to_stdout() {
         // Per-command options, not just the command list.
         assert!(stdout.contains("pdfcraft-cli render <file.pdf> --page N"), "{args:?}: {stdout}");
         assert!(stdout.contains("--every N"), "{args:?}: {stdout}");
+        assert!(!stdout.contains("discord.gg") && !stdout.contains("getartcraft.com"), "{stdout}");
         assert!(out.stderr.is_empty(), "{args:?}: {}", text(&out.stderr));
     }
 }
@@ -43,7 +44,7 @@ fn usage_lists_mcp_only_when_built_with_it() {
     assert_eq!(stdout.contains("--compact"), cfg!(feature = "mcp"), "{stdout}");
     // The lines around it are still there.
     assert!(stdout.contains("pdfcraft-cli run    --script steps.json"), "{stdout}");
-    assert!(stdout.contains("pdfcraft-cli ui     --control PORT"), "{stdout}");
+    assert!(stdout.contains("pdfcraft-cli ui     --control FILE"), "{stdout}");
 }
 
 #[cfg(not(feature = "mcp"))]

@@ -194,20 +194,23 @@ impl crate::PdfCraftApp {
         let Some(view) = self.views.get_mut(index) else { return };
         view.interface = TabInterface::opening(HiddenInterface::asked_by(v), own_view);
         if !own_view && v.magnification == M::Default && matches!(v.layout, L::SinglePage | L::TwoUp | L::TwoUpCoverPage) {
-            view.view.fit = crate::canvas::Fit::Page;
+            view.fit = crate::canvas::Fit::Page;
         }
         let (doc, hidden) = (view.id, view.interface.hidden.any());
         if activate && hidden {
             self.notify_interface_hidden();
         }
         // A browser page can't resize or move its window.
-        if !cfg!(target_arch = "wasm32") && activate && only_document && !self.full_screen() && (v.fit_window || v.center_window) {
+        if !cfg!(target_arch = "wasm32") && activate && only_document && !self.full_screen && (v.fit_window || v.center_window) {
             self.pending_window = Some(PendingWindow { doc, fit: v.fit_window, center: v.center_window, frames_left: 30 });
         }
     }
 
     /// The parts of the interface hidden in the active tab.
     pub fn hidden_interface(&self) -> HiddenInterface {
+        if self.document_only {
+            return HiddenInterface::ALL;
+        }
         self.active.and_then(|i| self.views.get(i)).map_or(HiddenInterface::NONE, |v| v.interface.hidden)
     }
 

@@ -409,7 +409,7 @@ impl Automation {
         Ok(targets)
     }
 
-    // Lion PDF: object_delete, object_align.
+    // Runic: object_delete, object_align.
     pub(crate) fn object_delete(&mut self, a: &Args) -> Result<Value> {
         let page = self.page(a)?;
         let objects = self.object_targets(a, page)?;

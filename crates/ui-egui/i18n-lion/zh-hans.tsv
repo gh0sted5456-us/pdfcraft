@@ -1,4 +1,4 @@
-# Lion PDF overlay for zh-hans: rows Lion PDF adds or changes on top of storytold/craft-i18n's
+# Runic overlay for zh-hans: rows Runic adds or changes on top of storytold/craft-i18n's
 # pdfcraft.tsv and common.tsv (craft-i18n.rev). Same columns and rules as craft-i18n's catalogs;
 # build.rs puts these rows first and drops craft-i18n rows with the same context and source.
 # Clean room: written from the plain meaning of the English text, as craft-i18n's rows are.
@@ -8,3 +8,6 @@
 	Duplicate pages with new field names	使用新字段名复制页面
 	Latin (accented)	拉丁字母（带重音）
 	Correct scans…	校正扫描件…
+
+# Existing pinned craft-i18n translation with the application name updated.
+	This field's font can't draw “{c}” ({code}), so Runic shows ? in its place. The value is saved, and other PDF viewers redraw the field from it.	此字段的字体无法显示“{c}”（{code}），Runic 会在该处显示 ?。值已保存，其他 PDF 阅读器会根据该值重新绘制此字段。

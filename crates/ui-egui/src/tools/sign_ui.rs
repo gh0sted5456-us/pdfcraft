@@ -2,41 +2,42 @@
 //! click an empty signature field), the Sign with a Digital ID / Configure New Digital ID /
 //! Sign as dialogs, the Signatures panel, and the signature message bar.
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::file_filter::AddFilterAnyCase as _;
 use std::path::PathBuf;
 
-use craft::host::PickRequest;
-use craft::review::{SavedSignature, SignatureImage};
+use egui::{Color32, CornerRadius, Pos2, Rect, Stroke, vec2};
 use pdfcraft_engine::sign::{self, Appearance, AppearanceLabels, Certificate, DigitalId, Name, PrivateKey};
-use pdfcraft_engine::{SignOptions, SignatureInfo, SignatureStatus, StatusCaptions};
+use pdfcraft_engine::{SignOptions, SignatureImage, SignatureInfo, SignatureStatus, StatusCaptions};
 
-use crate::FilePurpose;
-use crate::PdfCraftApp;
-use crate::canvas::{DocView, Snapshot, SnapshotKind};
+use crate::canvas::{DocView, PageToolContext, Snapshot, SnapshotKind};
+use crate::fill_sign::SavedSig;
+use crate::page_cursor::Layer;
+use crate::theme::{self, Tokens};
+use crate::{PdfCraftApp, icons, widgets};
 
-pub(crate) mod cert_viewer;
-pub(crate) mod dialog;
+mod dialog;
 mod panel;
-/// Lion PDF: Remove signature.
-pub(crate) mod remove;
-pub(crate) mod tool;
 
 #[cfg(test)]
 use dialog::detail_lines;
 use dialog::graphic_of;
-pub(crate) use dialog::{appearance_labels, status_captions};
-pub use panel::{CertViewer, PanelAction, certificate_pem};
-pub(crate) use panel::{banner, panel, status_tone};
+pub(crate) use dialog::{appearance_labels, dialog, status_captions};
+pub(crate) use panel::{CertAction, banner, cert_viewer, panel, signature_status_style};
+pub use panel::{CertTab, CertViewer, PanelAction, certificate_pem};
 
 /// A digital ID the app knows about (Acrobat: Digital ID files). The file stays where it is;
 /// its password is asked for at each signing.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DigitalIdEntry {
     pub path: String,
+    #[serde(default)]
+    pub fingerprint: String,
     pub name: String,
     pub issuer: String,
     pub email: String,
     pub expires: String,
-    /// Why the ID can't sign (a Windows store certificate whose key PdfCraft can't use): shown
+    /// Why the ID can't sign (a Windows store certificate whose key Runic can't use): shown
     /// greyed with the reason, and never selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unusable: Option<String>,
@@ -110,10 +111,9 @@ pub enum SignGraphic {
     /// The saved Fill & Sign signature, as it is when signing.
     FillSign,
     /// An imported PNG or JPEG.
-    Image(SignatureImage),
+    Image(#[serde(with = "crate::fill_sign::image_data")] SignatureImage),
 }
 
-/// The signing dialogs' state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignDraft {
     pub page: usize,
@@ -123,13 +123,18 @@ pub struct SignDraft {
     pub field: Option<String>,
     /// Certify (DocMDP) with these permissions: 1 none, 2 form fill and signing, 3 also comments.
     pub certify: Option<u8>,
+    pub protection: SignProtection,
+    pub protected_pages: Vec<usize>,
+    pub choosing_pages: Option<pdfcraft_engine::DocId>,
     pub step: SignStep,
     pub selected: Option<usize>,
     pub password: String,
     pub reason: String,
     pub location: String,
     pub appearance: Appearance,
+    pub timestamp: bool,
     pub graphic: SignGraphic,
+    pub background: SignBackground,
     /// The image the dialog holds (remembered or chosen), so Image can be chosen again.
     pub image: Option<SignatureImage>,
     pub new_id: NewIdDraft,
@@ -147,13 +152,23 @@ impl SignDraft {
             rect,
             field,
             certify,
+            protection: match certify {
+                Some(1) => SignProtection::NoChanges,
+                Some(3) => SignProtection::Comments,
+                Some(_) => SignProtection::Forms,
+                None => SignProtection::None,
+            },
+            protected_pages: vec![page],
+            choosing_pages: None,
             step: if ids.is_empty() { SignStep::Configure } else { SignStep::Choose },
             selected: ids.iter().position(|e| e.unusable.is_none()),
             password: String::new(),
             reason: String::new(),
             location: String::new(),
             appearance: Appearance::default(),
+            timestamp: false,
             graphic: SignGraphic::Name,
+            background: SignBackground::Lion,
             image: None,
             new_id: NewIdDraft::default(),
             error: None,
@@ -169,26 +184,62 @@ impl Drop for SignDraft {
     }
 }
 
-/// The empty draft a dialog value starts from; a real one comes from `start_signing`.
-impl Default for SignDraft {
-    fn default() -> Self {
-        Self::new(0, None, None, None, &[])
-    }
-}
-
 /// What a page asks of the signing flow.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SignView {
+    /// A signature rectangle being dragged: (page, start on screen).
+    pub drag: Option<(usize, Pos2)>,
     /// A rectangle was drawn: (page, user-space rect).
     pub drawn: Option<(usize, [f64; 4])>,
     /// An empty signature field was clicked (its name).
     pub field: Option<String>,
+    pub clear: Option<String>,
+    pub context: Option<String>,
 }
 
-/// Where new digital IDs are saved: next to the recovery folder (`…/PdfCraft/Digital IDs`, or
+/// Drag a signature rectangle on one page (Digitally sign, Certify (visible signature)), from a
+/// press nobody holds (`free`).
+pub(crate) fn page_input(cx: PageToolContext<'_>, free: bool, view: &mut DocView) {
+    let PageToolContext { ui, resp, xf, ptr, page, info, .. } = cx;
+    let (pointer, origin) = (ptr.pos, ptr.origin);
+    if pointer.is_some_and(|p| xf.rect.contains(p)) {
+        view.cursor.claim(Layer::ToolArea, egui::CursorIcon::Crosshair);
+    }
+    // The tool's own press, of the primary button: one nobody holds.
+    if resp.drag_started_by(egui::PointerButton::Primary)
+        && free
+        && let Some(o) = origin.filter(|o| xf.rect.contains(*o))
+    {
+        view.sign.drag = Some((page, o));
+    }
+    if let Some((p, start)) = view.sign.drag
+        && p == page
+    {
+        // Where the pointer is, or where it went down when it is off the window.
+        let end = pointer.unwrap_or(start);
+        let end = Pos2::new(end.x.clamp(xf.rect.left(), xf.rect.right()), end.y.clamp(xf.rect.top(), xf.rect.bottom()));
+        let r = Rect::from_two_pos(start, end);
+        ui.painter().rect_filled(r, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(0x14, 0x73, 0xE6, 28));
+        ui.painter().rect_stroke(r, CornerRadius::ZERO, Stroke::new(1.0, Color32::from_rgb(0x14, 0x73, 0xE6)), egui::StrokeKind::Middle);
+        if resp.drag_stopped() || !ptr.primary_down {
+            view.sign.drag = None;
+            if r.width() >= 8.0 && r.height() >= 8.0 {
+                let user = |q: Pos2| {
+                    let (vx, vy) = xf.screen_to_view(q);
+                    info.pages[page].view_to_user(vx, vy)
+                };
+                let (a, b) = (user(r.left_top()), user(r.right_bottom()));
+                let rect = [a[0].min(b[0]) as f64, a[1].min(b[1]) as f64, a[0].max(b[0]) as f64, a[1].max(b[1]) as f64];
+                view.sign.drawn = Some((page, rect));
+            }
+        }
+    }
+}
+
+/// Where new digital IDs are saved: next to the recovery folder (`…/Runic/Digital IDs`, or
 /// `PdfCraftData/Digital IDs` in portable mode).
 fn id_dir() -> Option<PathBuf> {
-    crate::recovery::default_dir().and_then(|d| d.parent().map(|p| p.join("Digital IDs")))
+    crate::recovery::RecoveryStore::default_dir().and_then(|d| d.parent().map(|p| p.join("Digital IDs")))
 }
 
 /// Save a new digital ID as `<stem>.p12`, or `<stem> 2.p12`, … when the name is taken. The file
@@ -244,6 +295,7 @@ fn windows_id(reference: &str) -> Result<DigitalId, String> {
 pub fn entry_for(path: &str, c: &Certificate) -> DigitalIdEntry {
     DigitalIdEntry {
         path: path.to_string(),
+        fingerprint: c.fingerprint(),
         name: c.display_name(),
         issuer: c.issuer.common_name().map(str::to_string).unwrap_or_else(|| c.issuer.display()),
         email: c.subject.email().unwrap_or("").to_string(),
@@ -257,6 +309,7 @@ pub fn entry_for(path: &str, c: &Certificate) -> DigitalIdEntry {
 fn entry_unusable(u: &sign::windows::Unusable) -> DigitalIdEntry {
     DigitalIdEntry {
         path: format!("windows:{}", u.fingerprint.split(' ').collect::<String>().to_ascii_lowercase()),
+        fingerprint: String::new(),
         name: u.subject.clone(),
         issuer: String::new(),
         email: String::new(),
@@ -268,15 +321,16 @@ fn entry_unusable(u: &sign::windows::Unusable) -> DigitalIdEntry {
 impl PdfCraftApp {
     /// Export certificate: write `c` as PEM into a chosen folder, named after its subject.
     pub(crate) fn export_certificate(&mut self, c: &Certificate) {
-        let name = format!("{}.cer", craft::docpath::names::safe_file_name(&c.display_name(), "attachment"));
+        let name = format!("{}.cer", crate::files::attachment_file_name(&c.display_name()));
         self.write_files(&[(name, std::sync::Arc::new(certificate_pem(c).into_bytes()))], "Export certificate");
     }
 
     /// Start signing: the rectangle (or field) is known; show Sign with a Digital ID, after a
     /// dynamic form's preSign scripts for the field.
-    pub fn start_signing(&mut self, ctx: &egui::Context, page: usize, rect: Option<[f64; 4]>, field: Option<String>, certify: Option<u8>) {
+    pub fn start_signing(&mut self, page: usize, rect: Option<[f64; 4]>, field: Option<String>, certify: Option<u8>) {
         self.refresh_os_key_store_ids();
         let mut draft = SignDraft::new(page, rect, field.clone(), certify, &self.digital_ids);
+        draft.background = self.sign_background.clone();
         draft.graphic = match &self.sign_graphic {
             SignGraphic::FillSign if self.signature.is_none() => SignGraphic::Name,
             g => g.clone(),
@@ -285,24 +339,25 @@ impl PdfCraftApp {
             draft.image = Some(image.clone());
         }
         self.sign_draft = Some(draft);
+        self.dialog = Some(crate::Dialog::Sign);
         // A dynamic form's preSign scripts run now, as signing the field begins, so what they
         // change and say shows before the signer confirms (DA 31's date the signature and lock the
         // date). Signing ended without a signature takes them back ([`Self::settle_presign`]).
         if let Some(f) = &field
             && let Some((_, doc)) = self.active_ids()
         {
-            self.run_presign(ctx, doc, f);
+            self.run_presign(doc, f);
         }
     }
 
     /// Run signature field `field`'s preSign scripts in document `doc` and keep the step pending.
-    fn run_presign(&mut self, ctx: &egui::Context, doc: pdfcraft_engine::DocId, field: &str) {
+    fn run_presign(&mut self, doc: pdfcraft_engine::DocId, field: &str) {
         match self.session.run_sign_event(doc, field, pdfcraft_engine::js::SignEvent::Before) {
             Ok(true) => {
                 self.presign = self.session.get(doc).map(|d| (doc, d.undo_depth()));
-                self.refresh_view_of(ctx, doc);
+                self.refresh_view_of(doc);
                 let out = self.session.take_js_output(doc);
-                self.handle_js(ctx, doc, out);
+                self.handle_js(doc, out);
             }
             Ok(false) => {}
             Err(e) => self.notify_error(e),
@@ -312,26 +367,27 @@ impl PdfCraftApp {
     /// Take back a pending preSign step once signing has ended without a signature: the Sign
     /// dialog closed and no save picker is open for it. Only a step still the last one is taken
     /// back. Called every frame.
-    pub(crate) fn settle_presign(&mut self, ctx: &egui::Context) {
+    pub(crate) fn settle_presign(&mut self) {
         let Some((doc, depth)) = self.presign else { return };
-        if self.picks_pending() {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pickers.pending() {
             return;
         }
-        if self.sign_draft.is_some() {
+        if self.dialog == Some(crate::Dialog::Sign) {
             return;
         }
         self.presign = None;
         if self.session.get(doc).is_some_and(|d| d.undo_depth() == depth) && self.session.undo(doc).is_ok() {
-            self.refresh_view_of(ctx, doc);
+            self.refresh_view_of(doc);
         }
     }
 
     /// Show document `doc`'s changed form in its view.
-    fn refresh_view_of(&mut self, ctx: &egui::Context, doc: pdfcraft_engine::DocId) {
+    fn refresh_view_of(&mut self, doc: pdfcraft_engine::DocId) {
         if let Some(i) = self.views.iter().position(|v| v.id == doc)
             && let Some(info) = self.session.get(doc).map(|d| d.info.clone())
         {
-            self.views[i].document_changed(ctx, &info);
+            self.views[i].document_changed(&info);
         }
     }
 
@@ -404,14 +460,9 @@ impl PdfCraftApp {
         true
     }
 
-    /// Configure New Digital ID ▸ Create: a self-signed ID saved as a .p12 next to the app data.
-    /// Returns its list index.
+    /// Configure New Digital ID ▸ Create: a self-signed ID saved as a .p12 next to the app data
+    /// (or in `export_dir_override`). Returns its list index.
     fn create_digital_id(&mut self) -> Result<usize, String> {
-        self.create_digital_id_in(id_dir())
-    }
-
-    /// [`Self::create_digital_id`], saving into `dir` (`None`: there is no folder to save in).
-    fn create_digital_id_in(&mut self, dir: Option<PathBuf>) -> Result<usize, String> {
         let (path, cert) = {
             let Some(d) = self.sign_draft.as_ref().map(|d| &d.new_id) else { return Err("nothing to create".into()) };
             if d.name.trim().is_empty() {
@@ -438,7 +489,11 @@ impl PdfCraftApp {
             let cert = Certificate::self_signed(&dn, &key, sign::Time::from_unix(now), 5, &serial).map_err(|e| e.to_string())?;
             let id = DigitalId { key, certificate: cert.clone(), chain: Vec::new(), friendly_name: Some(d.name.trim().to_string()) };
             let p12 = sign::pkcs12::write(&id, &d.password).map_err(|e| e.to_string())?;
-            let dir = dir.ok_or("There is no folder to save the digital ID in.")?;
+            let dir = match &self.export_dir_override {
+                Some(p) => Some(PathBuf::from(p)),
+                None => id_dir(),
+            }
+            .ok_or("There is no folder to save the digital ID in.")?;
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let stem: String = d.name.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
             let path = save_new_id_file(&dir, &stem, &p12).map_err(|e| e.to_string())?;
@@ -462,10 +517,10 @@ impl PdfCraftApp {
     }
 
     /// Sign as …: open the ID, sign, save the signed file (Save As), and show it.
-    fn finish_signing(&mut self, ctx: &egui::Context) -> Result<(), String> {
+    fn finish_signing(&mut self) -> Result<(), String> {
         // What's typed in a form field is signed with the document (#166). A rejected value keeps
         // the dialog open; the notice says why.
-        if !self.commit_form_typing(ctx) {
+        if !self.commit_form_typing() {
             return Err(String::new());
         }
         let Some((_, doc_id)) = self.active_ids() else { return Err("no document".into()) };
@@ -485,9 +540,7 @@ impl PdfCraftApp {
         let some = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
         // Only a visible signature shows its graphic.
         let graphic = match self.graphic_sig(&d.graphic) {
-            Some(saved) if d.rect.is_some() || d.field.is_some() => {
-                Some(crate::fill_sign::graphic(&saved).ok_or("The saved signature has nothing to draw.")?)
-            }
+            Some(saved) if d.rect.is_some() || d.field.is_some() => Some(saved.graphic().ok_or("The saved signature has nothing to draw.")?),
             _ => None,
         };
         let choice = d.graphic.clone();
@@ -498,22 +551,40 @@ impl PdfCraftApp {
             reason: some(&d.reason),
             location: some(&d.location),
             certify: d.certify,
+            protected_pages: match d.protection {
+                SignProtection::ExistingPages => (0..self.session.get(doc_id).map_or(0, |doc| doc.info.pages.len())).collect(),
+                SignProtection::SignedPage => vec![d.page],
+                SignProtection::SelectedPages if d.protected_pages.is_empty() => return Err("Select at least one page to protect.".into()),
+                SignProtection::SelectedPages => d.protected_pages.clone(),
+                _ => Vec::new(),
+            },
+            allow_insert: true,
             appearance: d.appearance.clone(),
             // The labels the preview shows: in the interface language, or all in English.
             appearance_labels: appearance_labels(crate::i18n::current()).0,
             graphic,
+            background: d.background.image()?.map(|image| image.graphic()),
             ..SignOptions::default()
         };
         // Signing saves, as in Acrobat: choose where (a cancelled save cancels signing). The
         // document is signed once the user has chosen.
         let name = self.session.get(doc_id).map(|d| d.name.clone()).unwrap_or_default();
+        #[cfg(not(target_arch = "wasm32"))]
         let folder = self.session.get(doc_id).and_then(|d| d.path.clone());
         let stem = name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string();
-        let sign_and_save = move |app: &mut Self, ctx: &egui::Context, path: PathBuf| -> Result<(), String> {
+        let background = d.background.clone();
+        let timestamp = d.timestamp.then(|| self.timestamp_server.clone());
+        if let Some(url) = &timestamp {
+            pdfcraft_platform::timestamp::TimestampServer::new(url).map_err(|e| e.to_string())?;
+        }
+        let sign_and_save = move |app: &mut Self, path: PathBuf| -> Result<(), String> {
             // Sign what was typed while the save panel was open, too (#166); a refused value
             // has said why already.
-            if !app.commit_typing_in(ctx, doc_id) {
+            if !app.commit_typing_in(doc_id) {
                 return Err(String::new());
+            }
+            if let Some(url) = timestamp {
+                return app.start_timestamp(doc_id, path, Some((id, opts, choice, background)), &url);
             }
             // The form's preSign step (run when signing began) is signed with it; if signing fails
             // the step stays pending, and is taken back if signing ends without a signature.
@@ -526,14 +597,14 @@ impl PdfCraftApp {
                     return Err(e.to_string());
                 }
             };
-            if let Err(e) = craft::atomic::atomic_write(&path, signed.as_slice()) {
+            if let Err(e) = crate::editing::write_atomically(&path.to_string_lossy(), signed.as_slice()) {
                 // Not saved, so not signed: the preSign step stays pending as well.
                 app.presign = pending;
                 return Err(format!("Could not save: {e}"));
             }
             // Our own write is not a change on disk to reload (#431).
             #[cfg(not(target_arch = "wasm32"))]
-            app.watch.known_now(doc_id, &path);
+            app.watch.known_now(doc_id, &path.to_string_lossy());
             app.session.mark_signed(doc_id, signed, Some(path.to_string_lossy().into_owned())).map_err(|e| e.to_string())?;
             // Then its postSign scripts; what they change is a change after signing, to save.
             // What they say shows once signing is done, after the notice that it was saved.
@@ -543,60 +614,72 @@ impl PdfCraftApp {
             #[cfg(target_os = "macos")]
             crate::macos_association::repair(&path);
             app.sign_graphic = choice;
+            app.sign_background = background;
             if let Some(view) = app.views.iter_mut().find(|v| v.id == doc_id) {
                 view.invalidate_content();
             }
-            app.set_right(Some(crate::RightPanel::Signatures));
+            app.right = Some(crate::RightPanel::Signatures);
             app.notify_fmt("Signed and saved to {path}", &[("path", &path.display().to_string())]);
-            app.handle_js(ctx, doc_id, said);
+            app.handle_js(doc_id, said);
             if let Some(e) = after {
                 app.notify_fmt("Signed and saved, but the form's postSign script couldn't finish: {e}", &[("e", &e.to_string())]);
             }
             Ok(())
         };
-        // The signature's page, rectangle and field refer to the document as it is now:
-        // the pick is dropped (with a notice) if it is edited or switched away from
-        // meanwhile. An error after the pick arrives as a notice.
-        let mut request = PickRequest::save(FilePurpose::SignedCopy.key()).file_name(format!("{stem}_signed.pdf")).filter("PDF", &["pdf"]);
-        if let Some(parent) = folder.as_deref().and_then(|p| std::path::Path::new(p).parent()) {
-            request = request.default_directory(parent);
-        }
-        let target = self.pick_target(Some(doc_id));
-        self.pick_first(request, target, move |app: &mut Self, ctx: &egui::Context, path: PathBuf| {
-            if let Err(e) = sign_and_save(app, ctx, path)
-                && !e.is_empty()
-            {
-                app.notify(e);
+        match self.save_override.clone() {
+            Some(p) => sign_and_save(self, PathBuf::from(p)),
+            #[cfg(not(target_arch = "wasm32"))]
+            None => {
+                let dialog = rfd::AsyncFileDialog::new().add_filter_any_case("PDF", &["pdf"]).set_file_name(format!("{stem}_signed.pdf"));
+                let dialog = crate::editing::in_document_folder(dialog, folder.as_deref());
+                // The signature's page, rectangle and field refer to the document as it is now:
+                // the pick is dropped (with a notice) if it is edited or switched away from
+                // meanwhile. Once the picker shows, the dialog closes; an error from here on
+                // arrives as a notice. If no picker could show, the dialog stays open.
+                let asked = self.ask_one(crate::pickers::Ask::Save(dialog), Some(doc_id), move |app, path| {
+                    if let Err(e) = sign_and_save(app, path)
+                        && !e.is_empty()
+                    {
+                        app.notify(e);
+                    }
+                });
+                if asked { Ok(()) } else { Err(String::new()) }
             }
-        });
-        Ok(())
+            #[cfg(target_arch = "wasm32")]
+            None => {
+                let _ = (stem, sign_and_save);
+                Err(String::new())
+            }
+        }
     }
 
     /// The saved signature or image `g` stands for (`None`: the name).
-    fn graphic_sig(&self, g: &SignGraphic) -> Option<SavedSignature> {
+    fn graphic_sig(&self, g: &SignGraphic) -> Option<SavedSig> {
         graphic_of(self.signature.as_ref(), g)
     }
 
     /// Sign as ▸ Choose image…: answered only into the signing dialog that asked.
-    pub(crate) fn pick_sign_graphic_image(&mut self) {
-        let request = PickRequest::open(FilePurpose::SignGraphic.key()).filter(tl!("Image"), &["png", "jpg", "jpeg"]);
-        self.pick_first(request, None, |app: &mut Self, _: &egui::Context, path: PathBuf| {
-            if app.sign_draft.is_none() {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn pick_sign_graphic_image(&mut self, background: bool) {
+        let epoch = self.dialog_epoch();
+        let dialog = rfd::AsyncFileDialog::new().add_filter_any_case(tl!("Image"), &["png", "jpg", "jpeg"]);
+        self.ask_one(crate::pickers::Ask::File(dialog), None, move |app, path| {
+            if app.dialog_epoch() != epoch || app.dialog != Some(crate::Dialog::Sign) {
                 return;
             }
             // Scanned paper becomes transparent, as for Fill & Sign image signatures.
             let image = std::fs::File::open(path)
                 .map_err(pdfcraft_engine::signature_image::SignatureImageError::from)
-                .and_then(pdfcraft_engine::SignatureImage::read)
-                .map(|read| {
-                    let [w, h] = read.size();
-                    SignatureImage::new(w as u32, h as u32, read.rgba().to_vec())
-                        .remove_white_background(craft::review::signature::PAPER_CUTOFF, craft::review::signature::PAPER_FEATHER)
-                });
+                .and_then(SignatureImage::read)
+                .and_then(|image| image.remove_white_background(245, 35));
             match (image, app.sign_draft.as_mut()) {
                 (Ok(image), Some(d)) => {
-                    d.graphic = SignGraphic::Image(image.clone());
-                    d.image = Some(image);
+                    if background {
+                        d.background = SignBackground::Image(image);
+                    } else {
+                        d.graphic = SignGraphic::Image(image.clone());
+                        d.image = Some(image);
+                    }
                     d.error = None;
                 }
                 (Ok(_), None) => {}
@@ -659,16 +742,15 @@ impl PdfCraftApp {
     pub fn open_revision(&mut self, n: usize) {
         let Some((_, id)) = self.active_ids() else { return };
         let Some(doc) = self.session.get(id) else { return };
-        // The revision's byte range, as `Session::open_revision` reads it. An unknown `n`
-        // skips the lookup: the whole file could otherwise match the latest revision's tab
-        // instead of erroring.
+        // The revision, as `Session::open_revision` reads it. An unknown `n` skips the lookup:
+        // the whole file could otherwise match the latest revision's tab instead of erroring.
         let ends = doc.revision_ends();
-        if let Some(&end) = n.checked_sub(1).and_then(|k| ends.get(k)) {
-            let end = end.min(doc.bytes.len());
-            if let Some(index) = self.find_snapshot(SnapshotKind::Revision, &doc.name, &doc.bytes[..end]) {
-                self.active = Some(index);
-                return;
-            }
+        if let Some(&end) = n.checked_sub(1).and_then(|k| ends.get(k))
+            && let Ok(revision) = doc.file_prefix(end)
+            && let Some(index) = self.find_snapshot(SnapshotKind::Revision, &doc.name, &revision)
+        {
+            self.active = Some(index);
+            return;
         }
         let from = doc.name.clone();
         match self.session.open_revision(id, n) {
@@ -676,9 +758,9 @@ impl PdfCraftApp {
                 // The reading-colours preference is app-wide: the newly opened revision starts with it.
                 self.session.set_reading_colors(new, self.reading_colors);
                 let Some(doc) = self.session.get(new) else { return };
-                let mut view = DocView::new(new, &doc.info, self.view_defaults, self.highlight_fields);
-                if self.full_screen() {
-                    view.enter_full_screen(self.full_screen_fill);
+                let mut view = DocView::new(new, &doc.info, self.view_defaults);
+                if self.full_screen {
+                    view.enter_presentation();
                 }
                 view.snapshot = Some(Snapshot { kind: SnapshotKind::Revision, revision: n, from });
                 self.views.push(view);
@@ -698,7 +780,7 @@ impl PdfCraftApp {
         let mut fallback = None;
         for (i, v) in self.views.iter().enumerate() {
             let same_kind = v.snapshot.as_ref().is_some_and(|s| s.kind == kind);
-            let same_bytes = same_kind && self.session.get(v.id).is_some_and(|d| d.bytes.as_slice() == bytes);
+            let same_bytes = same_kind && self.session.get(v.id).is_some_and(|d| d.file_bytes().is_ok_and(|f| f.as_slice() == bytes));
             if !same_bytes {
                 continue;
             }
@@ -715,22 +797,30 @@ impl PdfCraftApp {
     pub fn view_signed_version(&mut self, len: usize, revision: usize) {
         let Some((_, id)) = self.active_ids() else { return };
         let Some(doc) = self.session.get(id) else { return };
-        let end = len.min(doc.bytes.len());
-        if let Some(index) = self.find_snapshot(SnapshotKind::SignedVersion, &doc.name, &doc.bytes[..end]) {
+        // The file as signed: a certificate-protected document's `bytes` are a decrypted rewrite,
+        // which a signature's byte range does not describe.
+        let bytes = match doc.file_prefix(len) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let e = e.to_string();
+                self.notify_fmt("Couldn't open the signed version: {e}", &[("e", &e)]);
+                return;
+            }
+        };
+        if let Some(index) = self.find_snapshot(SnapshotKind::SignedVersion, &doc.name, &bytes) {
             self.active = Some(index);
             return;
         }
         let from = doc.name.clone();
-        let bytes = doc.bytes[..end].to_vec();
         let name = format!("{} (signed version)", Self::file_stem(&from));
-        match self.session.open(format!("{name}.pdf"), None, std::sync::Arc::new(bytes), doc.password.clone().as_deref()) {
+        match self.session.open(format!("{name}.pdf"), None, bytes, doc.password.clone().as_deref()) {
             Ok(new) => {
                 // The reading-colours preference is app-wide: the newly opened copy starts with it.
                 self.session.set_reading_colors(new, self.reading_colors);
                 let Some(doc) = self.session.get(new) else { return };
-                let mut view = DocView::new(new, &doc.info, self.view_defaults, self.highlight_fields);
-                if self.full_screen() {
-                    view.enter_full_screen(self.full_screen_fill);
+                let mut view = DocView::new(new, &doc.info, self.view_defaults);
+                if self.full_screen {
+                    view.enter_presentation();
                 }
                 view.snapshot = Some(Snapshot { kind: SnapshotKind::SignedVersion, revision, from });
                 self.views.push(view);
@@ -758,7 +848,8 @@ mod tests {
     /// Create a digital ID named "Grace Hopper" in `dir`, as Configure New Digital ID ▸ Create
     /// does. Returns where it was saved.
     fn create_in(dir: &std::path::Path) -> Result<PathBuf, String> {
-        let mut app = PdfCraftApp::for_unit_tests();
+        let mut app = PdfCraftApp::new();
+        app.export_dir_override = Some(dir.to_string_lossy().into_owned());
         let mut draft = SignDraft::new(0, None, None, None, &[]);
         // P-256 keeps the test fast.
         let key = KEY_ALGORITHMS.iter().position(|k| k.1 == "p256").unwrap();
@@ -767,31 +858,32 @@ mod tests {
         draft.new_id.password = "secret12".into();
         draft.new_id.confirm = "secret12".into();
         app.sign_draft = Some(draft);
-        let i = app.create_digital_id_in(Some(dir.to_path_buf()))?;
+        let i = app.create_digital_id()?;
         Ok(PathBuf::from(&app.digital_ids[i].path))
     }
 
     #[test]
     fn an_exported_certificate_is_written_inside_the_chosen_folder() {
-        use craft::host::{AppInfo, Host, Picked, ScriptedFiles, Wake};
-        use craft::platform::clipboard::{Clipboard, EventClipboard};
-        use craft::platform::open::FileIntake;
-        use craft::platform::watch::FileWatch;
-        use std::sync::Arc;
-
-        let out = PathBuf::from("/scripted/out");
-        let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![out.clone()])]));
-        let host = Host::builder(AppInfo { id: "pdfcraft", name: "PdfCraft", version: "0" }).files(files.clone()).build();
-        let (intake, _) = FileIntake::new(Wake::none());
-        let clipboard = Clipboard::new(EventClipboard::new(|| 0, |_| Ok(0)));
-        let services = crate::AppServices::new(Wake::none(), clipboard, None, None, intake, FileWatch::new(Wake::none()).inline());
-        let mut app = PdfCraftApp::with_host(Arc::new(host), services);
+        let dir = scratch();
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
         let key = PrivateKey::generate_p256().unwrap();
         let cert = Certificate::self_signed(&Name::build("../x", "", "", "", ""), &key, sign::Time::from_unix(0), 1, &[1]).unwrap();
+        let mut app = PdfCraftApp::new();
+        app.export_dir_override = Some(out.to_string_lossy().into_owned());
         app.export_certificate(&cert);
-        app.process_picks(&egui::Context::default());
-        let pem = String::from_utf8(files.file(&out.join(".._x.cer")).unwrap()).unwrap();
+        let written: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(written, vec![std::ffi::OsString::from("out")]);
+        let pem = std::fs::read_to_string(out.join(".._x.cer")).unwrap();
         assert!(pem.starts_with("-----BEGIN CERTIFICATE-----"), "{pem}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn signature_status_style_gives_each_verdict_its_panel_icon() {
+        assert_eq!(signature_status_style(SignatureStatus::Valid).0, "circle-check");
+        assert_eq!(signature_status_style(SignatureStatus::Unknown).0, "triangle-alert");
+        assert_eq!(signature_status_style(SignatureStatus::Invalid).0, "circle-x");
     }
 
     #[test]
@@ -799,12 +891,12 @@ mod tests {
         if !crate::i18n::needs_catalogs() {
             return;
         }
-        let mut app = PdfCraftApp::for_unit_tests();
+        let mut app = PdfCraftApp::new();
         let plain = app.session.create_from_text("t", "No signatures here.").unwrap();
-        app.open_bytes(&egui::Context::default(), "plain.pdf", None, plain.as_ref().clone()).unwrap();
-        app.views[0].session.texts.insert(0, std::sync::Arc::new(pdfcraft_render::PageText::default()));
+        app.open_bytes("plain.pdf", None, plain.as_ref().clone()).unwrap();
+        app.views[0].texts.insert(0, std::sync::Arc::new(pdfcraft_render::PageText::default()));
         app.apply_status_captions(crate::i18n::Lang::from_code("de").unwrap());
-        assert!(!app.views[0].session.texts.is_empty(), "its text, selection and search results stay");
+        assert!(!app.views[0].texts.is_empty(), "its text, selection and search results stay");
     }
 
     #[test]
@@ -886,7 +978,15 @@ mod tests {
     }
 
     fn listed(path: &str, name: &str) -> DigitalIdEntry {
-        DigitalIdEntry { path: path.into(), name: name.into(), issuer: String::new(), email: String::new(), expires: String::new(), unusable: None }
+        DigitalIdEntry {
+            fingerprint: String::new(),
+            path: path.into(),
+            name: name.into(),
+            issuer: String::new(),
+            email: String::new(),
+            expires: String::new(),
+            unusable: None,
+        }
     }
 
     /// Issue #1396: an imported ID can be taken off the list (its file stays), the dialog's
@@ -896,7 +996,7 @@ mod tests {
         let dir = scratch();
         let file = dir.join("old.p12");
         std::fs::write(&file, b"not opened").unwrap();
-        let mut app = PdfCraftApp::for_unit_tests();
+        let mut app = PdfCraftApp::new();
         app.digital_ids = vec![listed("windows:abc", "Store"), listed(&file.to_string_lossy(), "Old"), listed("/ids/new.p12", "New")];
         let mut draft = SignDraft::new(0, None, None, None, &app.digital_ids);
         draft.selected = Some(2);
@@ -915,8 +1015,8 @@ mod tests {
         // leaves only the store ID, which isn't saved.
         assert!(app.remove_digital_id(1));
         assert_eq!(app.sign_draft.as_ref().unwrap().selected, Some(0));
-        let mut fresh = PdfCraftApp::for_unit_tests();
-        fresh.apply_settings(&app.settings_snapshot());
+        let mut fresh = PdfCraftApp::new();
+        fresh.restore(&app.persist());
         assert!(fresh.digital_ids.is_empty(), "the removal survives a restart: {:?}", fresh.digital_ids);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -974,8 +1074,6 @@ mod tests {
 
     fn signature(certify: Option<u8>, status: SignatureStatus) -> SignatureInfo {
         SignatureInfo {
-            protection: None,
-            integrity_valid: false,
             field: "Signature".into(),
             signed: true,
             page: None,
@@ -992,6 +1090,8 @@ mod tests {
             sub_filter: None,
             doc_timestamp: false,
             certify,
+            protection: None,
+            integrity_valid: false,
             revision: 1,
             signed_len: 0,
             digest: None,
@@ -1025,18 +1125,16 @@ mod tests {
     fn dismissing_or_stepping_back_in_the_sign_dialog_clears_passwords() {
         use egui_kittest::{Harness, kittest::Queryable};
 
-        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|cc| {
-            crate::PdfCraftApp::install_runtime(&cc.egui_ctx);
-            {
-                let mut app = PdfCraftApp::for_unit_tests();
-                app.set_option(&cc.egui_ctx, "language", "en").unwrap();
-                app.digital_ids = vec![listed("/ids/grace.p12", "Grace Hopper")];
-                let mut draft = SignDraft::new(0, None, None, None, &app.digital_ids);
-                draft.step = SignStep::SignAs;
-                draft.password = "secret12".into();
-                app.sign_draft = Some(draft);
-                app
-            }
+        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(|_| {
+            let mut app = PdfCraftApp::new();
+            app.set_option("language", "en").unwrap();
+            app.digital_ids = vec![listed("/ids/grace.p12", "Grace Hopper")];
+            let mut draft = SignDraft::new(0, None, None, None, &app.digital_ids);
+            draft.step = SignStep::SignAs;
+            draft.password = "secret12".into();
+            app.sign_draft = Some(draft);
+            app.dialog = Some(crate::Dialog::Sign);
+            app
         });
         h.run_steps(2);
 
@@ -1065,20 +1163,13 @@ mod tests {
         h.state_mut().sign_draft.as_mut().unwrap().password = "secret12".into();
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
-        assert!(!h.state().modal_open());
-        assert!(h.state().sign_draft.is_none(), "sign_draft must be cleared when the sign dialog is dismissed");
+        assert_eq!(h.state().dialog, None);
+        assert!(h.state().sign_draft.is_none(), "sign_draft must be cleared when Dialog::Sign is dismissed");
 
         // Importing a digital ID file and signing work by borrowing the draft in place.
         let dir = scratch();
         let saved = create_in(&dir).unwrap();
-        let out_pdf = dir.join("signed.pdf");
-        let files = std::sync::Arc::new(craft::host::ScriptedFiles::answering([craft::host::Picked::Paths(vec![out_pdf.clone()])]));
-        let host = craft::host::Host::builder(craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: "0" }).files(files).build();
-        let (intake, _) = craft::platform::open::FileIntake::new(craft::host::Wake::none());
-        let clipboard = craft::platform::clipboard::Clipboard::new(craft::platform::clipboard::EventClipboard::new(|| 0, |_| Ok(0)));
-        let watch = craft::platform::watch::FileWatch::new(craft::host::Wake::none()).inline();
-        let services = crate::AppServices::new(craft::host::Wake::none(), clipboard, None, None, intake, watch);
-        let mut import_app = PdfCraftApp::with_host(std::sync::Arc::new(host), services);
+        let mut import_app = PdfCraftApp::new();
         let mut import_draft = SignDraft::new(0, None, None, None, &[]);
         import_draft.new_id.create = false;
         import_draft.new_id.file = saved.to_string_lossy().into_owned();
@@ -1088,14 +1179,523 @@ mod tests {
         assert_eq!(import_app.digital_ids[0].name, "Grace Hopper");
 
         let bytes = pdfcraft_engine::Session::new().create_blank(200.0, 200.0, 1).unwrap();
-        import_app.open_bytes(&egui::Context::default(), "unsigned.pdf", None, bytes.as_ref().clone()).unwrap();
+        import_app.open_bytes("unsigned.pdf", None, bytes.as_ref().clone()).unwrap();
+        let out_pdf = dir.join("signed.pdf");
+        import_app.save_override = Some(out_pdf.to_string_lossy().into_owned());
         let mut sign_draft = SignDraft::new(0, None, None, None, &import_app.digital_ids);
         sign_draft.step = SignStep::SignAs;
         sign_draft.password = "secret12".into();
         import_app.sign_draft = Some(sign_draft);
-        assert_eq!(import_app.finish_signing(&egui::Context::default()), Ok(()));
-        import_app.process_picks(&egui::Context::default());
+        assert_eq!(import_app.finish_signing(), Ok(()));
         assert!(out_pdf.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum SignBackground {
+    #[default]
+    Lion,
+    None,
+    Image(#[serde(with = "crate::fill_sign::image_data")] SignatureImage),
+}
+
+impl SignBackground {
+    fn image(&self) -> Result<Option<SignatureImage>, String> {
+        match self {
+            Self::Lion => SignatureImage::read(std::io::Cursor::new(crate::app_icon::png(false))).map(Some).map_err(|e| e.to_string()),
+            Self::None => Ok(None),
+            Self::Image(image) => Ok(Some(image.clone())),
+        }
+    }
+}
+
+/// The signing dialogs' state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignProtection {
+    None,
+    NoChanges,
+    Forms,
+    Comments,
+    ExistingPages,
+    SignedPage,
+    SelectedPages,
+}
+
+impl SignProtection {
+    fn label(self) -> &'static str {
+        match self {
+            Self::None => "No additional restrictions",
+            Self::NoChanges => "Lock the entire document (PDF certification)",
+            Self::Forms => "Allow forms and signatures (PDF certification)",
+            Self::Comments => "Allow comments, forms and signatures (PDF certification)",
+            Self::ExistingPages => "Protect existing pages; allow adding pages (Runic)",
+            Self::SignedPage => "Protect this signature's page (Runic)",
+            Self::SelectedPages => "Protect selected pages (Runic)",
+        }
+    }
+}
+
+impl PdfCraftApp {
+    pub(crate) fn choose_sign_pages(&mut self) {
+        let Some((index, id)) = self.active_ids() else { return };
+        let Some(draft) = &mut self.sign_draft else { return };
+        draft.choosing_pages = Some(id);
+        if let Some(view) = self.views.get_mut(index) {
+            view.open_organize();
+            view.select_pages(&draft.protected_pages);
+            view.organize_pick = true;
+            view.org_drag = None;
+        }
+        self.left = crate::LeftPanel::Tool("organize");
+        self.left_open = true;
+    }
+}
+
+impl PdfCraftApp {
+    pub(crate) fn finish_sign_page_choice(&mut self, accept: bool) {
+        let Some((index, id)) = self.active_ids() else { return };
+        let Some(draft) = self.sign_draft.as_mut().filter(|d| d.choosing_pages == Some(id)) else { return };
+        if let Some(view) = self.views.get_mut(index) {
+            if accept {
+                draft.protected_pages = view.selected.iter().copied().collect();
+                draft.protected_pages.sort_unstable();
+            }
+            view.organize = false;
+            view.organize_pick = false;
+        }
+        draft.choosing_pages = None;
+        self.left = crate::organize_panel::workspace_panel(self.mode);
+        self.dialog = Some(crate::Dialog::Sign);
+    }
+}
+
+/// The signature as it will look: the graphic (or the name) on the left, the details beside it
+/// (`lines`, from [`detail_lines`] with the labels signing will stamp).
+type GraphicPreview = Option<(SavedSig, egui::TextureHandle)>;
+
+/// Remove Signature (Acrobat: Clear Signature): the document's signatures that can be listed,
+/// the one chosen, and whether its field stays. Nothing changes until a new file is chosen.
+#[derive(Clone)]
+pub struct RemoveSigDraft {
+    pub doc: DocId,
+    pub items: Vec<Removable>,
+    pub selected: Option<usize>,
+    /// Keep an empty signature field to sign again, instead of removing the field.
+    pub keep_field: bool,
+    /// Only for a file-based ID. Card PINs are handled exclusively by the OS provider.
+    pub password: String,
+}
+
+impl std::fmt::Debug for RemoveSigDraft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoveSigDraft")
+            .field("doc", &self.doc)
+            .field("items", &self.items)
+            .field("selected", &self.selected)
+            .field("keep_field", &self.keep_field)
+            .finish_non_exhaustive()
+    }
+}
+
+impl RemoveSigDraft {
+    fn chosen(&self) -> Option<&Removable> {
+        self.selected.and_then(|i| self.items.get(i)).filter(|r| r.blocked.is_none())
+    }
+}
+
+fn kind_label(r: &Removable) -> String {
+    match r.kind {
+        RemoveKind::Digital => tl!("Digital signature").to_string(),
+        RemoveKind::Certification(p) => crate::i18n::fmt(tl!("Certification signature (level {p})"), &[("p", &p.to_string())]),
+        RemoveKind::DocumentTimestamp => tl!("Document timestamp").to_string(),
+        RemoveKind::Visual { initials: false } => tl!("Visual signature (Fill & Sign, not digital)").to_string(),
+        RemoveKind::Visual { initials: true } => tl!("Visual initials (Fill & Sign, not digital)").to_string(),
+    }
+}
+
+fn said(wording: (&'static str, String)) -> String {
+    crate::i18n::fmt(tl!(wording.0), &[("names", &wording.1)])
+}
+
+impl PdfCraftApp {
+    /// The page menu clears only a signature matching an available signing identity.
+    pub(crate) fn start_remove_own_signature(&mut self, field: &str) {
+        let cert = self
+            .active_ids()
+            .and_then(|(_, id)| self.session.get(id))
+            .and_then(|d| d.signatures.iter().find(|s| s.field == field && s.signed && !s.doc_timestamp))
+            .and_then(|s| s.certificate.clone());
+        self.refresh_os_key_store_ids();
+        let owned = cert.is_some_and(|cert| self.digital_ids.iter().any(|id| id.unusable.is_none() && id.fingerprint == cert.fingerprint()));
+        if owned {
+            self.start_remove_signature(Some(field));
+        } else {
+            self.notify("The matching signing identity is unavailable. Insert your card or add the matching digital ID.");
+        }
+    }
+}
+
+impl PdfCraftApp {
+    /// Open Remove Signature for the active document, with `field` chosen when given.
+    pub fn start_remove_signature(&mut self, field: Option<&str>) {
+        let Some((_, id)) = self.active_ids() else { return };
+        self.refresh_os_key_store_ids();
+        match self.session.removable_signatures(id) {
+            Ok(items) => {
+                let selected = field
+                    .and_then(|f| items.iter().position(|r| r.field.as_deref() == Some(f)))
+                    .or_else(|| items.iter().position(|r| r.blocked.is_none()));
+                self.remove_sig = Some(RemoveSigDraft { doc: id, items, selected, keep_field: false, password: String::new() });
+                self.dialog = Some(crate::Dialog::RemoveSignature);
+            }
+            Err(e) => self.notify_error(e),
+        }
+    }
+}
+
+impl PdfCraftApp {
+    /// The dialog's Remove and Save As: ask where the new version goes (never over the
+    /// original), then remove and save there.
+    fn confirm_remove_signature(&mut self) {
+        let Some(draft) = self.remove_sig.take() else { return };
+        let Some(chosen) = draft.chosen().cloned() else { return };
+        let Some(doc) = self.session.get(draft.doc) else { return };
+        let stem = std::path::Path::new(&doc.name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
+        let keep_field = draft.keep_field;
+        let password = draft.password;
+        let id = draft.doc;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Tests and scripts choose the destination ahead, as for Save As.
+            if let Some(dest) = self.save_override.clone() {
+                self.remove_signature_to(id, &chosen, keep_field, &dest, &password);
+                return;
+            }
+            let name = crate::i18n::fmt(tl!("{name}_unsigned.pdf"), &[("name", &stem)]);
+            let dialog = rfd::AsyncFileDialog::new().add_filter("PDF", &["pdf"]).set_file_name(name);
+            self.ask_one(crate::pickers::Ask::Save(dialog), Some(id), move |app, dest| {
+                app.remove_signature_to(id, &chosen, keep_field, &dest.to_string_lossy(), &password);
+            });
+        }
+        // The browser saves by downloading, with nowhere to choose first: remove, then download,
+        // and undo the removal if the download fails.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = stem;
+            if matches!(chosen.target, RemoveTarget::Field(_)) {
+                let _ = password;
+                self.notify("Digital signature removal needs the matching private key on a desktop build. The signed document was kept.");
+                return;
+            }
+            let mark = match self.apply_removal(id, &chosen, keep_field) {
+                Ok(mark) => mark,
+                Err(e) => {
+                    self.notify_fmt("The signature was not removed: {e}", &[("e", &e)]);
+                    return;
+                }
+            };
+            let saved = self.views.iter().position(|v| v.id == id).is_some_and(|index| self.save_view(index, crate::SaveTarget::As));
+            if !saved {
+                self.undo_back_to(id, mark);
+            }
+        }
+    }
+}
+
+impl PdfCraftApp {
+    /// Remove `chosen` from document `id` (undoable) and check that it is gone; if it isn't,
+    /// undo it again. Returns the edit position before the removal, for [`Self::undo_back_to`].
+    fn apply_removal(&mut self, id: DocId, chosen: &Removable, keep_field: bool) -> Result<u64, String> {
+        let visuals =
+            |app: &Self| app.session.removable_signatures(id).map(|l| l.iter().filter(|r| matches!(r.kind, RemoveKind::Visual { .. })).count());
+        let before = visuals(self).map_err(|e| e.to_string())?;
+        let edit = match &chosen.target {
+            RemoveTarget::Field(f) => pdfcraft_engine::Edit::ClearSignature { field: f.clone(), remove_field: !keep_field },
+            RemoveTarget::Annotation { page, index } => pdfcraft_engine::Edit::DeleteAnnotation { page: *page, index: *index },
+            RemoveTarget::None => return Err(tl!("this signature can't be removed on its own").to_string()),
+        };
+        let mark = self.session.get(id).and_then(|doc| doc.edit_position()).unwrap_or_default();
+        self.session.apply(id, edit).map_err(|e| e.to_string())?;
+        let gone = match &chosen.target {
+            RemoveTarget::Field(f) => {
+                self.session.get(id).is_some_and(|doc| !doc.signatures.iter().any(|s| &s.field == f && (s.signed || !keep_field)))
+            }
+            _ => visuals(self).is_ok_and(|n| n < before),
+        };
+        self.refresh_view_of(id);
+        if !gone {
+            let _ = self.session.undo(id);
+            self.refresh_view_of(id);
+            return Err(tl!("it was still in the document afterwards, so the change was undone").to_string());
+        }
+        Ok(mark)
+    }
+}
+
+impl PdfCraftApp {
+    /// Undo edits back to edit position `mark`, noted before the removal: the removal, and
+    /// whatever saving added after it (flattening Fill & Sign marks, when that preference is
+    /// on), and never an edit the user made before it.
+    fn undo_back_to(&mut self, id: DocId, mark: u64) {
+        while self.session.get(id).and_then(|doc| doc.edit_position()).is_some_and(|p| p > mark) {
+            if self.session.undo(id).is_err() {
+                break;
+            }
+        }
+        self.refresh_view_of(id);
+    }
+}
+
+impl PdfCraftApp {
+    /// Remove `chosen` and save the document to `dest`, a file other than its own. When the
+    /// save fails the removal is undone, so the document is as it was and nothing is claimed.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn remove_signature_to(&mut self, id: DocId, chosen: &Removable, keep_field: bool, dest: &str, password: &str) {
+        let Some(doc) = self.session.get(id) else { return };
+        if doc.path.as_deref().is_some_and(|p| crate::same_file(p, dest)) {
+            self.notify_tr("Choose another file: the original is kept as it is, and the version without the signature is saved next to it.");
+            return;
+        }
+        if matches!(chosen.target, RemoveTarget::Field(_))
+            && let Err(error) = self.verify_removal_identity(id, chosen, password)
+        {
+            self.notify_fmt("The signature was not removed: {e}", &[("e", &error)]);
+            return;
+        }
+        let mark = match self.apply_removal(id, chosen, keep_field) {
+            Ok(mark) => mark,
+            Err(e) => {
+                self.notify_fmt("The signature was not removed: {e}", &[("e", &e)]);
+                return;
+            }
+        };
+        if !self.save_doc_to(id, dest, crate::SaveTarget::As) {
+            // The save said why; the document goes back to how it was.
+            self.undo_back_to(id, mark);
+            return;
+        }
+        let Some(doc) = self.session.get(id) else { return };
+        let file = std::path::Path::new(dest).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dest.to_string());
+        let what = match (&chosen.target, keep_field) {
+            (RemoveTarget::Annotation { page, .. }, _) => {
+                crate::i18n::fmt(tl!("Removed the visual signature on page {p}"), &[("p", &(page + 1).to_string())])
+            }
+            (_, true) => {
+                crate::i18n::fmt(tl!("Removed the signature {field} and kept its empty field"), &[("field", chosen.field.as_deref().unwrap_or(""))])
+            }
+            (_, false) => crate::i18n::fmt(tl!("Removed the signature {field} with its field"), &[("field", chosen.field.as_deref().unwrap_or(""))]),
+        };
+        let history = if doc.is_signed() {
+            tl!("Other signatures remain, so the removed one is still in the file's earlier revision; check the remaining signatures again.")
+        } else {
+            tl!("The new file has no signature left and no earlier revision holding it.")
+        };
+        self.notify(crate::i18n::fmt(
+            tl!("{what}. Saved {file}, checked to reopen with every page. {history}"),
+            &[("what", &what), ("file", &file), ("history", history)],
+        ));
+        self.choose_right_panel(Some(crate::RightPanel::Signatures));
+    }
+}
+
+impl PdfCraftApp {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn verify_removal_identity(&mut self, doc: DocId, chosen: &Removable, password: &str) -> Result<(), String> {
+        use std::io::Read;
+        let field = chosen.field.as_deref().ok_or("This signature has no field")?;
+        let (certificate, binding) = {
+            let doc = self.session.get(doc).ok_or("The document was closed")?;
+            let signature = doc.signatures.iter().find(|s| s.signed && s.field == field).ok_or("This signature is no longer in the document")?;
+            let certificate = signature.certificate.clone().ok_or("The signature has no certificate to verify ownership against")?;
+            let binding = sign::keys::DigestAlg::Sha256.digest(&[&doc.bytes, field.as_bytes()]);
+            (certificate, binding)
+        };
+        self.refresh_os_key_store_ids();
+        let reference = self
+            .digital_ids
+            .iter()
+            .find(|id| id.unusable.is_none() && id.fingerprint == certificate.fingerprint())
+            .map(|id| id.path.clone())
+            .ok_or("The matching signing identity is unavailable. Insert the same CAC/card or add the matching digital ID.")?;
+        let identity = if reference.starts_with("windows:") {
+            windows_id(&reference)?
+        } else if reference.starts_with("keychain:") {
+            keychain_id(&reference)?
+        } else {
+            let mut bytes = Vec::new();
+            std::fs::File::open(&reference).map_err(|e| e.to_string())?.take(16_777_217).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+            if bytes.len() > 16_777_216 {
+                return Err("The digital ID file exceeds 16 MiB".into());
+            }
+            sign::pkcs12::open(&bytes, password).map_err(|e| e.to_string())?
+        };
+        sign::ownership::prove(&identity, &certificate, &binding).map_err(|e| e.to_string())
+    }
+}
+
+/// The Remove Signature dialog. Returns `true` when it closes.
+pub(crate) fn remove_dialog(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
+    let dirty = app.remove_sig.as_ref().and_then(|d| app.session.get(d.doc)).is_some_and(|d| d.dirty);
+    let Some(d) = app.remove_sig.as_mut() else { return true };
+    title(ui, tl!("Remove Signature"));
+    if d.items.is_empty() {
+        ui.label(tl!("This document has no signature that can be removed."));
+        ui.add_space(6.0);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(tl!(
+                    "A signature that is part of a page's content, like a scanned page, is not a field or an annotation, so it can't be removed on its own, and Runic doesn't erase parts of a page to hide it. To take it out, redact that area (Redact), or delete the picture with Edit PDF when the signature is an image of its own."
+                ))
+                .color(t.text_muted),
+            )
+            .wrap(),
+        );
+        ui.add_space(12.0);
+        let mut close = false;
+        crate::widgets::dialog_footer(ui, |ui| close = widgets::dialog_button(ui, tl!("Close"), widgets::DialogAction::Cancel).clicked());
+        return close;
+    }
+    ui.label(tl!("Choose the signature to remove:"));
+    ui.add_space(4.0);
+    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+        for (i, r) in d.items.iter().enumerate() {
+            let mut head = kind_label(r);
+            match (r.signer.as_deref(), &r.kind) {
+                (Some(signer), _) => head.push_str(&format!(" — {signer}")),
+                (None, RemoveKind::Visual { .. }) => {}
+                (None, _) => head.push_str(&format!(" — {}", tl!("unknown signer"))),
+            }
+            let mut sub = Vec::new();
+            if let Some(f) = &r.field {
+                sub.push(crate::i18n::fmt(tl!("Field: {field}"), &[("field", f)]));
+            }
+            if let Some(p) = r.page {
+                sub.push(crate::i18n::fmt(tl!("Page {p}"), &[("p", &(p + 1).to_string())]));
+            }
+            if let Some(date) = &r.date {
+                sub.push(sign::pdf::display_date(date));
+            }
+            if let Some(status) = r.status {
+                sub.push(
+                    match status {
+                        SignatureStatus::Valid => tl!("validated: valid"),
+                        SignatureStatus::Unknown => tl!("validated: validity unknown"),
+                        SignatureStatus::Invalid => tl!("validated: invalid"),
+                    }
+                    .to_string(),
+                );
+            }
+            let enabled = r.blocked.is_none();
+            ui.add_enabled_ui(enabled, |ui| {
+                if ui.add(widgets::radio(d.selected == Some(i), egui::RichText::new(head).font(theme::semibold(12.5)))).clicked() {
+                    d.selected = Some(i);
+                }
+            });
+            ui.indent(("remove-sig-row", i), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(sub.join(" · ")).font(theme::regular(11.5)).color(t.text_muted)).wrap());
+                if let Some(b) = &r.blocked {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(said(b.wording()))
+                                .font(theme::regular(11.5))
+                                .color(signature_status_style(SignatureStatus::Invalid).1),
+                        )
+                        .wrap(),
+                    );
+                }
+            });
+            ui.add_space(4.0);
+        }
+    });
+    let Some(chosen) = d.chosen().cloned() else {
+        // Nothing chosen yet: a blocked one was asked for (from its row in the Signatures panel),
+        // or none can be removed at all.
+        let any = d.items.iter().any(|r| r.blocked.is_none());
+        ui.add_space(8.0);
+        let text = if any { tl!("Choose a signature that can be removed.") } else { tl!("None of these signatures can be removed.") };
+        ui.label(egui::RichText::new(text).color(t.text_muted));
+        ui.add_space(12.0);
+        let mut close = false;
+        crate::widgets::dialog_footer(ui, |ui| {
+            close = widgets::dialog_button(
+                ui,
+                if any { tl!("Cancel") } else { tl!("Close") },
+                if any { widgets::DialogAction::Cancel } else { widgets::DialogAction::Back },
+            )
+            .clicked();
+        });
+        if close {
+            app.remove_sig = None;
+        }
+        return close;
+    };
+    ui.add_space(8.0);
+    let digital = matches!(chosen.target, RemoveTarget::Field(_));
+    if digital {
+        ui.add(widgets::checkbox(&mut d.keep_field, tl!("Keep an empty signature field to sign again")));
+        let certificate = chosen.field.as_deref().and_then(|field| {
+            app.session.get(d.doc).and_then(|doc| doc.signatures.iter().find(|s| s.signed && s.field == field)).and_then(|s| s.certificate.as_ref())
+        });
+        let file_id = certificate.is_some_and(|cert| {
+            app.digital_ids
+                .iter()
+                .any(|id| id.fingerprint == cert.fingerprint() && !id.path.starts_with("windows:") && !id.path.starts_with("keychain:"))
+        });
+        if file_id {
+            let label = ui.label(tl!("Digital ID password"));
+            ui.add(widgets::line(&mut d.password).password(true).desired_width(260.0)).labelled_by(label.id);
+        } else {
+            ui.label("The matching CAC/card's private key must be available. Windows may ask for its PIN; a cached certificate is not enough.");
+        }
+        ui.add_space(6.0);
+    }
+    let others = chosen.effects.iter().any(|e| matches!(e, RemoveEffect::OtherSignatures(_)));
+    let warning = match (digital, others) {
+        (true, true) => tl!(
+            "Removing this signature changes the document and invalidates this signature in the version that results. It can affect the other signatures and certifications. The original file is kept as it is."
+        ),
+        (true, false) => tl!(
+            "Removing this signature changes the document and invalidates this signature in the version that results. The original file is kept as it is."
+        ),
+        (false, _) => {
+            tl!("This is a picture of a signature, not a digital signature: only the mark on the page goes. The original file is kept as it is.")
+        }
+    };
+    ui.add(egui::Label::new(egui::RichText::new(warning).font(theme::semibold(12.0))).wrap());
+    for e in &chosen.effects {
+        ui.add(egui::Label::new(egui::RichText::new(format!("• {}", said(e.wording()))).font(theme::regular(11.5)).color(t.text_muted)).wrap());
+    }
+    if dirty {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(format!("• {}", tl!("Unsaved changes to this document are saved in the new file too.")))
+                    .font(theme::regular(11.5))
+                    .color(t.text_muted),
+            )
+            .wrap(),
+        );
+    }
+    ui.add_space(4.0);
+    ui.add(egui::Label::new(egui::RichText::new(tl!("You choose where the new version is saved. Continue?")).font(theme::regular(12.0))).wrap());
+    ui.add_space(12.0);
+    let (mut go, mut close) = (false, false);
+    crate::widgets::dialog_footer(ui, |ui| {
+        go = widgets::dialog_button(ui, tl!("Remove and Save As…"), widgets::DialogAction::Destructive).clicked();
+        close = widgets::dialog_button(ui, tl!("Cancel"), widgets::DialogAction::Cancel).clicked();
+    });
+    if go {
+        app.confirm_remove_signature();
+        return true;
+    }
+    if close {
+        app.remove_sig = None;
+    }
+    close
+}
+
+use pdfcraft_engine::clear_signature::{Effect as RemoveEffect, Kind as RemoveKind, Removable, Target as RemoveTarget};
+
+use pdfcraft_engine::DocId;
+
+use dialog::title;

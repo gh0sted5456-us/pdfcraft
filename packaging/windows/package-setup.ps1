@@ -15,7 +15,7 @@ $MainInstaller = (Resolve-Path -LiteralPath $MainInstaller).Path
 $Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root 'dist' }
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 $Version = (Select-String -LiteralPath (Join-Path $Root 'Cargo.toml') -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+)"' | Select-Object -First 1).Matches.Groups[1].Value
-if (-not $Version) { throw 'Could not read the Lion PDF version' }
+if (-not $Version) { throw 'Could not read the Runic version' }
 $BuildArgs = @('build','--locked','-p','pdfcraft-printer','--bin','pdfcraft-printer-setup','--features','desktop-only','--target',$TargetTriple,'-j2')
 if (-not $Online) { $BuildArgs += '--offline' }
 if ($Profile -eq 'release') { $BuildArgs += '--release' }

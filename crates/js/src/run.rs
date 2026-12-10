@@ -166,7 +166,7 @@ impl HostHooks for NoCodeFromStrings {
         Err(JsNativeError::typ().with_message("scripts can't compile code from strings (eval, Function)").into())
     }
 
-    /// Lion PDF: an `ArrayBuffer` holds at most 16 MiB (boa's default is 1.5 GiB).
+    /// Runic: an `ArrayBuffer` holds at most 16 MiB (boa's default is 1.5 GiB).
     fn max_buffer_size(&self, _: &mut Context) -> u64 {
         16 << 20
     }

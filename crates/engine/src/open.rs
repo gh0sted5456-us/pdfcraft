@@ -22,7 +22,7 @@ pub struct OpenContext {
     highlight: bool,
     captions: Arc<StatusCaptions>,
     xfa_time_scale: u32,
-    /// Lion PDF: the session's identities, for a certificate-protected file.
+    /// Runic: the session's identities, for a certificate-protected file.
     identities: Vec<Arc<pdfcraft_sign::DigitalId>>,
 }
 
@@ -40,7 +40,7 @@ struct DocumentOpenData<'a> {
     render_password: Option<String>,
     password: Option<&'a str>,
     xfa: Option<XfaLayout>,
-    /// Lion PDF: what opened a certificate-protected file (`bytes` is then a decrypted copy).
+    /// Runic: what opened a certificate-protected file (`bytes` is then a decrypted copy).
     certificate: Option<CertificateKey>,
     /// The file as read, when opening appended revisions to it ([`crate::history::AsOpened`]).
     as_opened: Option<AsOpened>,
@@ -96,7 +96,7 @@ impl Session {
 
     /// Register a prepared document. This is the only open step that mutates the session.
     pub fn commit_open(&mut self, prepared: PreparedDocument) -> DocId {
-        // Lion PDF: detached sibling windows share the counter, so their ids never collide.
+        // Runic: detached sibling windows share the counter, so their ids never collide.
         let id = DocId(self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
         let mut document = prepared.document;
         document.id = id;
@@ -129,7 +129,7 @@ impl Session {
         password: Option<&str>,
     ) -> Result<PreparedDocument, OpenError> {
         let mut cos = std::panic::catch_unwind(|| pdfcraft_cos::Document::open_with_password(bytes.clone(), password));
-        // Lion PDF: certificate security (ISO 32000-2 7.6.5). One of the identities opens it; the
+        // Runic: certificate security (ISO 32000-2 7.6.5). One of the identities opens it; the
         // renderer and inspector get a decrypted copy, the editor keeps the file as it is (saves
         // stay encrypted).
         let mut certificate = None;
@@ -178,7 +178,7 @@ impl Session {
         };
         // The file as read, for its signatures: opening an XFA form may append revisions below.
         let as_read = match (&info.xfa, &cos) {
-            // Lion PDF: the file itself, not a certificate-protected file's decrypted copy.
+            // Runic: the file itself, not a certificate-protected file's decrypted copy.
             (Some(_), Ok(Ok(c))) => Some(AsOpened { cos: c.clone(), bytes: c.bytes().clone() }),
             _ => None,
         };
@@ -413,6 +413,7 @@ impl Session {
             password: render_password,
             dirty: false,
             generation: 0,
+            snapshot_generation: 0,
             read_only_reason,
             form: Arc::new(form),
             marker_scan: OnceLock::new(),

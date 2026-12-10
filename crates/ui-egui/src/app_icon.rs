@@ -1,4 +1,4 @@
-//! The original lion with transparent surroundings and a palette for each interface theme.
+//! The original Runic application mark, with transparent surroundings for every interface theme.
 
 pub fn png(dark: bool) -> &'static [u8] {
     if dark {
@@ -18,19 +18,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn theme_icons_have_the_same_transparent_silhouette_and_opposite_palettes() {
+    fn theme_icons_decode_with_clear_edges_and_the_same_original_artwork() {
         let light = window_icon(false).unwrap();
         let dark = window_icon(true).unwrap();
         assert_eq!((light.width, light.height), (dark.width, dark.height));
-        assert_eq!(light.rgba[3], 0, "no surrounding tile");
-        let mut changed = 0;
-        for (a, b) in light.rgba.as_chunks::<4>().0.iter().zip(dark.rgba.as_chunks::<4>().0) {
-            assert_eq!(a[3], b[3]);
-            if a[3] == 255 {
-                assert_eq!(u16::from(a[0]) + u16::from(b[0]), 250);
-                changed += usize::from(a[0] != b[0]);
-            }
-        }
-        assert!(changed > 1000, "lion follows the theme");
+        assert_eq!(light.width, light.height);
+        assert!(light.width >= 256);
+        assert_eq!(light.rgba[3], 0, "transparent outer corner");
+        assert!(light.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 255), "nonempty artwork");
+        assert_eq!(light.rgba, dark.rgba, "Runic's coloured mark stays consistent across themes");
     }
 }

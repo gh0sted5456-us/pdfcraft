@@ -907,7 +907,7 @@ fn a_job_on_a_standard_size_names_the_ppd_keyword_of_that_size() {
         job.options.into_iter().map(|(_, v)| v).collect::<Vec<_>>()
     };
     let label = cups_media(LABEL_PAPER).unwrap_or_default();
-    assert_eq!(media(label), ["102x152"], "PdfCraft's 4 × 6 in label on the driver's 102 × 152 mm stock");
+    assert_eq!(media(label), ["102x152"], "Runic's 4 × 6 in label on the driver's 102 × 152 mm stock");
     assert_eq!(media("na_index-4x6_4x6in"), ["102x152"], "a PWG name in inches");
     assert_eq!(media("oe_4x6-label_4x6in"), ["102x152"]);
     assert_eq!(media("w432h288"), ["102x152"], "turned");
@@ -1857,7 +1857,7 @@ fn printing_without_the_print_dlls_is_refused_before_the_spooler() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     SYSTEM32_FOR_TEST.with(|d| *d.borrow_mut() = Some(dir.clone()));
-    let job = crate::spool::Job { printer: Some("PdfCraft test: no such printer".into()), ..Default::default() };
+    let job = crate::spool::Job { printer: Some("Runic test: no such printer".into()), ..Default::default() };
     let named = |r: Result<String, crate::PrintError>| match r {
         Err(crate::PrintError::Spool(m)) => m.contains(PRINT_DLLS[0]),
         _ => false,
@@ -1870,7 +1870,7 @@ fn printing_without_the_print_dlls_is_refused_before_the_spooler() {
     PRINTER_BACKEND_CALLS.with(|c| c.set(0));
     assert!(printers().is_empty(), "no printers are listed");
     assert!(printer_queues().is_empty(), "no queues are listed");
-    assert_eq!(two_sided("PdfCraft test: no such printer"), None, "two-sided support is unknown");
+    assert_eq!(two_sided("Runic test: no such printer"), None, "two-sided support is unknown");
     assert_eq!(PRINTER_BACKEND_CALLS.with(|c| c.get()), 0, "the printer backend wasn't asked");
     SYSTEM32_FOR_TEST.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
@@ -1888,7 +1888,7 @@ fn paper_detection_without_print_dlls_never_reaches_the_driver() {
     for missing in PRINT_DLLS {
         SYSTEM32_FOR_TEST.with(|d| *d.borrow_mut() = Some(dir.clone()));
         PRINTER_BACKEND_CALLS.with(|c| c.set(0));
-        let name = "PdfCraft test: no such printer";
+        let name = "Runic test: no such printer";
         let papers = crate::spool::printer_papers(name);
         let info = crate::spool::printer_paper_info(name);
         let default = crate::spool::printer_default_paper(name);

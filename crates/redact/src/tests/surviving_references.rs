@@ -1041,7 +1041,7 @@ fn many_names_of_a_redacted_image_are_unlinked_reading_inherited_forms_once() {
     assert!(!full_save_holds(&doc, b"IMAGESECRET"), "an alias kept the removed image reachable");
 }
 
-// ── Lion PDF ──
+// ── Runic ──
 #[test]
 fn type3_cleanup_preserves_glyphs_drawn_by_a_surviving_annotation() {
     for (appearance, resources) in [
