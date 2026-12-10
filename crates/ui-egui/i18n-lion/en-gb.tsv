@@ -1,6 +1,6 @@
-# Lion PDF British English (en-gb) catalog: UK spellings of the US English source text. Same columns
+# Runic British English (en-gb) catalog: UK spellings of the US English source text. Same columns
 # and rules as craft-i18n's catalogs; a string without a row shows in US English.
-# Written for Lion PDF; embedded by build.rs with or without CRAFT_I18N_DIR.
+# Written for Runic; embedded by build.rs with or without CRAFT_I18N_DIR.
 
 @id	language.name	English (UK)
 	Organize pages	Organise pages

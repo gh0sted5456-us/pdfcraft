@@ -18,7 +18,7 @@ pub fn run() -> Result<(), String> {
     if cfg!(feature = "desktop-only")
         && args.iter().any(|a| matches!(a.as_str(), "--status" | "--remove-printer" | "--printer-only" | "--register-printer"))
     {
-        return Err("This Lion PDF installer does not include or manage a virtual printer.".into());
+        return Err("This Runic installer does not include or manage a virtual printer.".into());
     }
     #[cfg(all(feature = "bundle", not(feature = "desktop-only")))]
     if args.first().is_some_and(|a| a == "--register-printer") {
@@ -35,7 +35,12 @@ pub fn run() -> Result<(), String> {
         return apply_update(std::path::Path::new(args.get(1).ok_or("Missing update session")?));
     }
     if args.iter().any(|a| !["--status", "--remove-printer", "--printer-only", "--quiet", "--install"].contains(&a.as_str())) {
-        return Err("Usage: pdfcraft-printer [--status | --remove-printer | --install] [--printer-only] [--quiet]".into());
+        return Err(if cfg!(feature = "desktop-only") {
+            "Usage: Runic setup [--install] [--quiet]"
+        } else {
+            "Usage: Runic printer setup [--status | --remove-printer | --install] [--printer-only] [--quiet]"
+        }
+        .into());
     }
     if args.iter().any(|a| a == "--status") {
         return status(false);
@@ -45,11 +50,11 @@ pub fn run() -> Result<(), String> {
     }
     #[cfg(feature = "bundle")]
     {
-        install(&args)?;
+        install(&args, None)?;
         Ok(())
     }
     #[cfg(not(feature = "bundle"))]
-    Err("This is the PdfCraft printer component. Run the combined Lion PDF installer to install it, or use --status / --remove-printer.".into())
+    Err("This is the Runic printer component. Run the combined Runic installer to install it, or use --status / --remove-printer.".into())
 }
 
 fn status(remove: bool) -> Result<(), String> {
@@ -77,6 +82,14 @@ fn status(remove: bool) -> Result<(), String> {
 }
 
 #[cfg(any(feature = "bundle", test))]
+fn install_folder(application: Option<&std::path::Path>) -> Result<Vec<std::ffi::OsString>, String> {
+    let Some(application) = application else { return Ok(Vec::new()) };
+    let folder = application.parent().filter(|p| p.is_absolute()).ok_or("Invalid existing installation folder")?;
+    let mut property = std::ffi::OsString::from("INSTALLFOLDER=");
+    property.push(folder);
+    Ok(vec![property])
+}
+#[cfg(any(feature = "bundle", test))]
 fn stage_msi(folder: &std::path::Path, source: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
     use std::io::Write as _;
     // Windows repair looks for the filename registered by the earlier installation.
@@ -93,25 +106,33 @@ fn stage_msi(folder: &std::path::Path, source: &std::path::Path, bytes: &[u8]) -
 }
 
 #[cfg(feature = "bundle")]
-fn install(args: &[String]) -> Result<(), String> {
+fn install(args: &[String], application: Option<&std::path::Path>) -> Result<(), String> {
     #[cfg(not(feature = "desktop-only"))]
     {
         use windows::Foundation::Metadata::ApiInformation;
         if !ApiInformation::IsTypePresent(&HSTRING::from("Windows.Graphics.Printing.Workflow.PrintWorkflowVirtualPrinterSession"))
             .map_err(|e| e.to_string())?
         {
-            return Err("PdfCraft Printer requires Windows 11 24H2 (build 26100) or newer. This installer did not change your system.".into());
+            return Err("Runic Printer requires Windows 11 24H2 (build 26100) or newer. This installer did not change your system.".into());
         }
     }
-    let temporary = tempfile::Builder::new().prefix("craftpdf-setup-").tempdir().map_err(|e| e.to_string())?;
+    let mut temporary = tempfile::Builder::new();
+    temporary.prefix("Runic-setup-");
+    let temporary = match application {
+        Some(_) => temporary.tempdir_in(std::env::current_exe().map_err(|e| e.to_string())?.parent().ok_or("Missing update folder")?),
+        None => temporary.tempdir(),
+    }
+    .map_err(|e| e.to_string())?;
     if !args.iter().any(|a| a == "--printer-only") {
         let path = stage_msi(temporary.path(), std::path::Path::new(env!("PDFCRAFT_SETUP_MSI")), include_bytes!(env!("PDFCRAFT_SETUP_MSI")))?;
-        let log_folder = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Windows local application data is unavailable")?)
-            .join("PdfCraft")
-            .join("setup");
+        let log_folder = if application.is_some() {
+            std::env::current_exe().map_err(|e| e.to_string())?.parent().ok_or("Missing update folder")?.join("logs")
+        } else {
+            std::env::temp_dir().join("Runic-setup-logs")
+        };
         std::fs::create_dir_all(&log_folder).map_err(|e| format!("Could not create the setup log folder: {e}"))?;
         let log = tempfile::Builder::new()
-            .prefix("PdfCraft-install-")
+            .prefix("Runic-install-")
             .suffix(".log")
             .tempfile_in(&log_folder)
             .map_err(|e| format!("Could not create the setup log: {e}"))?;
@@ -121,13 +142,14 @@ fn install(args: &[String]) -> Result<(), String> {
         let status = std::process::Command::new(std::path::PathBuf::from(system).join("System32/msiexec.exe"))
             .arg("/i")
             .arg(&path)
+            .args(install_folder(application)?)
             .args(msi_ui_args(args.iter().any(|a| a == "--quiet")))
             .arg(&log_path)
             .status()
             .map_err(|e| format!("Could not start Windows Installer: {e}. Setup log: {}", log_path.display()))?;
         if !matches!(status.code(), Some(0 | 3010)) {
             return Err(format!(
-                "Lion PDF installation did not finish (Windows Installer result {}). Setup log: {}",
+                "Runic installation did not finish (Windows Installer result {}). Setup log: {}",
                 status.code().map_or_else(|| "unavailable".to_string(), |code| code.to_string()),
                 log_path.display()
             ));
@@ -162,7 +184,7 @@ fn register_printer() -> Result<(), String> {
     let result = PackageManager::new()
         .and_then(|p| p.AddPackageByUriAsync(&uri, &options))
         .and_then(|op| op.join())
-        .map_err(|e| format!("Lion PDF setup could not register the printer plugin: {e}"))?;
+        .map_err(|e| format!("Runic setup could not register the printer plugin: {e}"))?;
     let error = result.ExtendedErrorCode().map_err(|e| e.to_string())?;
     if error.is_err() {
         return Err(format!("Printer plugin registration failed: {} ({error:?})", result.ErrorText().map_err(|e| e.to_string())?));
@@ -173,12 +195,12 @@ fn register_printer() -> Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    Err("The plugin package installed, but Windows did not register PdfCraft Printer. The printer is not ready; see the setup troubleshooting guide."
+    Err("The plugin package installed, but Windows did not register Runic Printer. The printer is not ready; see the setup troubleshooting guide."
         .to_string())
 }
 
 fn printer_ready() -> bool {
-    windows::Devices::Printers::IppPrintDevice::IsIppPrinter(&HSTRING::from("PdfCraft Printer")).unwrap_or(false)
+    windows::Devices::Printers::IppPrintDevice::IsIppPrinter(&HSTRING::from("Runic Printer")).unwrap_or(false)
 }
 
 #[cfg(all(feature = "bundle", not(feature = "desktop-only")))]
@@ -230,6 +252,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn update_preserves_the_existing_installation_in_one_argument() {
+        let app = std::path::Path::new(r"F:\Applications\Runic édition\pdfcraft.exe");
+        assert_eq!(install_folder(Some(app)).unwrap(), vec![std::ffi::OsString::from(r"INSTALLFOLDER=F:\Applications\Runic édition")]);
+        assert!(install_folder(None).unwrap().is_empty());
+        assert!(install_folder(Some(std::path::Path::new("relative/pdfcraft.exe"))).is_err());
+    }
+
+    #[test]
     fn interactive_setup_shows_the_standard_finish_screen() {
         assert_eq!(msi_ui_args(false), ["/norestart", "/l*v"]);
         assert_eq!(msi_ui_args(true), ["/passive", "/norestart", "/l*v"]);
@@ -238,7 +268,13 @@ mod tests {
     #[test]
     fn extracted_msi_preserves_its_registered_source_filename() {
         let bytes = b"synthetic MSI payload";
-        for name in ["pdfcraft-0.14.0-scan-security-update-x64.msi", "PdfCraft release x64.msi", "PdfCraft.msi", "pdfcraft.MSI"] {
+        for name in [
+            "Runic-1.0.21-windows-x64.msi",
+            "pdfcraft-0.14.0-scan-security-update-x64.msi",
+            "PdfCraft release x64.msi",
+            "PdfCraft.msi",
+            "pdfcraft.MSI",
+        ] {
             let folder = tempfile::tempdir().unwrap();
             let source = std::path::Path::new(r"D:\build").join(name);
             let extracted = stage_msi(folder.path(), &source, bytes).unwrap();
@@ -304,15 +340,18 @@ fn read_update(path: &std::path::Path, executable: &std::path::Path) -> Result<(
 #[cfg(feature = "bundle")]
 fn apply_update(path: &std::path::Path) -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let me = pdfcraft_platform::owner_only::current_user_sid().map_err(|e| e.to_string())?;
+    let _held =
+        pdfcraft_platform::owner_only::open_private_dir(executable.parent().ok_or("Missing update folder")?, &me).map_err(|e| e.to_string())?;
     let (pid, application) = read_update(path, &executable)?;
     wait_for_parent(pid, &application, &path.with_extension("ready"), 120_000)?;
-    let installed = install(&["--quiet".into()]);
+    let installed = install(&["--quiet".into()], Some(&application));
     // This process stays unelevated, even if Windows Installer asked for administrator approval.
     let restarted = std::process::Command::new(&application)
         .arg("--resume-update")
         .arg(path)
         .spawn()
-        .map_err(|e| format!("Could not reopen Lion PDF: {e}. Your session is saved at {}", path.display()));
+        .map_err(|e| format!("Could not reopen Runic: {e}. Your session is saved at {}", path.display()));
     installed.and(restarted.map(|_| ()))
 }
 
@@ -323,17 +362,17 @@ fn wait_for_parent(pid: u32, application: &std::path::Path, ready: &std::path::P
         Ok(parent) => {
             let image = parent.QueryFullProcessImageName(winsafe::co::PROCESS_NAME::WIN32).map_err(|e| e.to_string())?;
             if !image.eq_ignore_ascii_case(&application.to_string_lossy()) {
-                return Err("The update parent is not Lion PDF".into());
+                return Err("The update parent is not Runic".into());
             }
             std::fs::write(ready, b"ready").map_err(|e| format!("Could not acknowledge the staged update: {e}"))?;
             if parent.WaitForSingleObject(Some(timeout)).map_err(|e| e.to_string())? != winsafe::co::WAIT::OBJECT_0 {
-                return Err("Lion PDF did not finish closing; nothing was installed".into());
+                return Err("Runic did not finish closing; nothing was installed".into());
             }
         }
         Err(e) if e == winsafe::co::ERROR::INVALID_PARAMETER => {
             std::fs::write(ready, b"ready").map_err(|e| e.to_string())?;
         } // It already exited.
-        Err(e) => return Err(format!("Could not wait for Lion PDF: {e}")),
+        Err(e) => return Err(format!("Could not wait for Runic: {e}")),
     }
     Ok(())
 }
@@ -415,17 +454,17 @@ fn register_printer_with_elevation() -> Result<(), String> {
         show: winsafe::co::SW::HIDE,
         ..Default::default()
     })
-    .map_err(|e| format!("Windows did not authorize PdfCraft Printer registration: {e}"))?;
+    .map_err(|e| format!("Windows did not authorize Runic Printer registration: {e}"))?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
     let result = loop {
         if done.WaitForSingleObject(Some(0)).map_err(|e| e.to_string())? == winsafe::co::WAIT::OBJECT_0 {
             break Ok(());
         }
         if failed.WaitForSingleObject(Some(0)).map_err(|e| e.to_string())? == winsafe::co::WAIT::OBJECT_0 {
-            break Err("Windows could not register PdfCraft Printer. Lion PDF is installed; retry printer setup with administrator approval.".into());
+            break Err("Windows could not register Runic Printer. Runic is installed; retry printer setup with administrator approval.".into());
         }
         if std::time::Instant::now() >= deadline {
-            break Err("PdfCraft Printer registration did not finish. Check the Windows approval prompt before retrying.".into());
+            break Err("Runic Printer registration did not finish. Check the Windows approval prompt before retrying.".into());
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     };

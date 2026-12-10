@@ -58,6 +58,10 @@ pub enum RedactError {
     NothingToApply,
     #[error("page {0} has content that can't be read, so it can't be redacted safely")]
     Unreadable(usize),
+    /// The form's fields nest deeper than the action walk goes, so an `/A` below could be left in
+    /// the file while the removal reported success. The document may be partially modified.
+    #[error("the form's fields are nested too deeply to remove their actions; discard the partially modified document")]
+    FieldDepth,
     /// The page tree and the renderer count a different number of pages (a page repeated in
     /// `/Kids`, say), so a mark's page can't be matched to the page the renderer drew.
     #[error(
@@ -84,11 +88,11 @@ pub enum RedactError {
     #[error("{0}")]
     Undrawable(String),
     #[error(
-        "page {0} has vertical-writing text while a redaction mark is pending, and PdfCraft cannot tell whether that text lies under the mark yet, so nothing was changed"
+        "page {0} has vertical-writing text while a redaction mark is pending, and Runic cannot tell whether that text lies under the mark yet, so nothing was changed"
     )]
     VerticalText(usize),
     #[error(
-        "page {0} shows text in a font whose CMap has codespace ranges PdfCraft could not read, so it cannot tell which text a string holds while a redaction mark is pending; nothing was changed"
+        "page {0} shows text in a font whose CMap has codespace ranges Runic could not read, so it cannot tell which text a string holds while a redaction mark is pending; nothing was changed"
     )]
     DroppedCodespace(usize),
     #[error(

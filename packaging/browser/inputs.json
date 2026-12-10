@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "scope": "Build and isolated QA tools only; browser binaries and SDKs are not shipped in the extensions or APK.",
+  "node": "24.19.0 (machine prerequisite)",
+  "rust": "1.98.1, wasm32-unknown-unknown and x86_64-pc-windows-msvc (machine prerequisite)",
+  "inputs": [
+    {
+      "file": "wasm-bindgen-0.2.129-x86_64-pc-windows-msvc.tar.gz",
+      "root": "dependencies/wasm-bindgen-0.2.129",
+      "sha256": "79e348c169d0c10c0b287647f1e753d0985353ca96800bc29be8f4261baf13e6",
+      "name": "wasm-bindgen",
+      "version": "0.2.129",
+      "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-pc-windows-msvc.tar.gz"
+    },
+    {
+      "file": "microsoft-jdk-17-windows-x64.zip",
+      "root": "dependencies/jdk-17/jdk-17.0.21.1+2",
+      "sha256": "364901796b376c427b4a0ff1caebc7ed37c0b055d6a1846b2e2258fc3b166683",
+      "name": "Microsoft OpenJDK",
+      "version": "17.0.21.1+2",
+      "url": "https://aka.ms/download-jdk/microsoft-jdk-17-windows-x64.zip"
+    },
+    {
+      "file": "platform-35_r02.zip",
+      "root": "dependencies/android-sdk-inputs/platforms-android-35/android-35",
+      "sha256": "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0",
+      "name": "Android platform",
+      "version": "35 r02",
+      "url": "https://dl.google.com/android/repository/platform-35_r02.zip"
+    },
+    {
+      "file": "build-tools_r35_windows.zip",
+      "root": "dependencies/android-sdk-inputs/build-tools-35.0.0/android-15",
+      "sha256": "5753c679a1b90bcf6fbc9945a2ce39dfb9e74f1df0831a1e1866ae5b594326f0",
+      "name": "Android build tools",
+      "version": "35.0.0",
+      "url": "https://dl.google.com/android/repository/build-tools_r35_windows.zip"
+    },
+    {
+      "file": "platform-tools_r37.0.4-win.zip",
+      "root": "dependencies/android-sdk-inputs/platform-tools/platform-tools",
+      "sha256": "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a",
+      "name": "Android platform tools",
+      "version": "37.0.4",
+      "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip"
+    },
+    {
+      "file": "emulator-windows_x64-17110731.zip",
+      "root": "dependencies/android-sdk-inputs/emulator/emulator",
+      "sha256": "d3a215866625701e269eec2c40fb5ad143eac17eaa0d836864b574b3888dd218",
+      "name": "Android emulator",
+      "version": "Windows x64 build 17110731",
+      "url": "https://dl.google.com/android/repository/emulator-windows_x64-17110731.zip"
+    },
+    {
+      "file": "x86_64-35_r02.zip",
+      "root": "dependencies/android-sdk-inputs/android-image-35/x86_64",
+      "sha256": "6dd7de33e63ef105cf2fabea6badda1dbe7665c96d8908e5f6e1407e63ff4556",
+      "name": "Android AOSP system image",
+      "version": "35 r02 x86_64",
+      "url": "https://dl.google.com/android/repository/sys-img/android/x86_64-35_r02.zip"
+    },
+    {
+      "file": "chrome-win64.zip",
+      "root": "dependencies/chrome-for-testing-159.0.8154.59/chrome-win64",
+      "sha256": "111c3b64dde36b711af2b676d7a36ed224f7de9cce7f59690b272e5809b7716d",
+      "name": "Chrome for Testing",
+      "version": "159.0.8154.59",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/win64/chrome-win64.zip"
+    },
+    {
+      "file": "firefox-162.0.exe",
+      "root": "dependencies/firefox-162.0/core",
+      "sha256": "d39a510cb4c0053ff75619cd7ef2a26e6eb7cea7f3b0ba1dcc441d2002431990",
+      "name": "Firefox",
+      "version": "162.0",
+      "url": "https://archive.mozilla.org/pub/firefox/releases/162.0/win64/en-US/Firefox%20Setup%20162.0.exe"
+    },
+    {
+      "file": "geckodriver-v0.37.1-win64.zip",
+      "root": "dependencies/geckodriver-0.37.1",
+      "sha256": "dfed9315abe8d2fbc1b6161a2ee8002452e79cf05ee92fdc653a4e26bc35edd8",
+      "name": "geckodriver",
+      "version": "0.37.1",
+      "url": "https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-win64.zip"
+    },
+    {
+      "file": "7zr.exe",
+      "root": "dependencies/7zr",
+      "sha256": "256feca8e274e5da655e2a284fabafd9f554365eb164862089dacd4e8276d282",
+      "name": "7zr extraction tool",
+      "version": "official download 2026-12-10",
+      "url": "https://www.7-zip.org/a/7zr.exe"
+    }
+  ]
+}

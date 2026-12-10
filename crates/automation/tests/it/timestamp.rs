@@ -15,7 +15,7 @@ fn call(app: &mut Automation, tool: &str, args: Value) -> Value {
 
 fn tsa() -> DigitalId {
     let key = PrivateKey::generate_p256().unwrap();
-    let name = Name::build("Synthetic timestamp authority", "", "PdfCraft Tests", "", "US");
+    let name = Name::build("Synthetic timestamp authority", "", "Runic Tests", "", "US");
     let alg = key.preferred_digest();
     let sig_alg = key.signature_algorithm(alg);
     let from = Time { year: 2026, month: 10, day: 2, hour: 0, minute: 0, second: 0 };

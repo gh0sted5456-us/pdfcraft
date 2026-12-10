@@ -1086,7 +1086,7 @@ pub(crate) fn rewrite_block_from(
     if b.invisible && !style.keep_invisible {
         crate::check_on_top(doc, &p)?;
     }
-    // Lion PDF: an OCR correction keeps its paragraph invisible, so it never takes the path that
+    // Runic: an OCR correction keeps its paragraph invisible, so it never takes the path that
     // covers and redraws the changed words.
     if !style.keep_invisible
         && let Some(edit) = text.and_then(|draft| rewrite_changed_words(doc, page, &b, &lines, draft, style, max_glyphs))
@@ -1454,7 +1454,7 @@ pub(crate) fn show_starts(doc: &Document, ops: &[Op], resources: &Dict) -> Resul
 }
 
 /// Translate paragraphs without re-encoding glyphs, changing fonts or reflowing, each by its own
-/// offset (one for a move; Lion PDF's Align and Distribute give each its own). Numeric TJ offsets
+/// offset (one for a move; Runic's Align and Distribute give each its own). Numeric TJ offsets
 /// and text rise temporarily move each selected show operation, then restore both advances and
 /// rise. The PDF reader advances the original glyph bytes itself: no approximate font metrics are
 /// used to position following, unselected text (§9.4.4). An operator two paragraphs share can't

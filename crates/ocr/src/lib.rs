@@ -21,7 +21,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod confidence;
-// Lion PDF: its own engine (PP-OCR, multilingual, orientation), and deskew and paper-edge crop.
+// Runic: its own engine (PP-OCR, multilingual, orientation), and deskew and paper-edge crop.
 pub mod crop;
 mod lines;
 pub mod lion;
@@ -77,7 +77,7 @@ pub enum OcrError {
     OutputTooLarge(u64),
     #[error("tesseract failed: {0}")]
     Process(String),
-    /// Lion PDF's engine was asked for a language it doesn't read.
+    /// Runic's engine was asked for a language it doesn't read.
     #[error("unsupported OCR language {0:?}; choose a language from ocr_status")]
     Language(String),
 }
@@ -441,7 +441,7 @@ fn gap_to(w: &PlacedWord, next: &PlacedWord) -> Option<f64> {
 /// Type3 fonts, one run per font, with the same exact box fit. Marked content `/OCR` so it can
 /// be told apart from the page's own text.
 ///
-/// Lion PDF: between neighbours on a line it writes a space: recognised words sit closer than
+/// Runic: between neighbours on a line it writes a space: recognised words sit closer than
 /// the gap a copy needs to read as a word break, so copied text ran words together ("Thequick
 /// brown foxjumps", #2306). The space is a sliver at the word's end, so the word's box (what
 /// search highlights and an edit keeps the width of) stays the scanned word's.

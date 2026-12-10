@@ -1,7 +1,7 @@
-//! Lion PDF: connecting an AI assistant to Lion PDF's MCP server.
+//! Runic: connecting an AI assistant to Runic's MCP server.
 //!
 //! `pdfcraft-cli mcp` (installed beside the app) is an MCP server over stdio that an AI client
-//! starts itself; Lion PDF never starts or registers it (AGENTS.md §3). This module writes the
+//! starts itself; Runic never starts or registers it (AGENTS.md §3). This module writes the
 //! settings a person copies into their client: the command, its arguments and the folder the
 //! assistant may read and write. Help ▸ Connect AI assistants… and `pdfcraft-cli mcp-setup`
 //! show the same text.
@@ -108,7 +108,7 @@ fn json_string(s: &str) -> String {
     out
 }
 
-/// Where Claude Desktop keeps its settings on this system, for the instructions (Lion PDF only
+/// Where Claude Desktop keeps its settings on this system, for the instructions (Runic only
 /// shows the path; it never writes the file).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn claude_desktop_config() -> Option<PathBuf> {
@@ -129,26 +129,26 @@ mod tests {
 
     #[test]
     fn json_names_the_program_and_confines_it_to_the_folder() {
-        let c = Connection::new(r"C:\Program Files\Lion PDF\pdfcraft-cli.exe", r"C:\Users\me\Documents\PDFs");
+        let c = Connection::new(r"C:\Program Files\Runic\pdfcraft-cli.exe", r"C:\Users\me\Documents\PDFs");
         let v: serde_json::Value = serde_json::from_str(&c.json()).unwrap();
         let server = &v["mcpServers"]["lion-pdf"];
-        assert_eq!(server["command"], r"C:\Program Files\Lion PDF\pdfcraft-cli.exe");
+        assert_eq!(server["command"], r"C:\Program Files\Runic\pdfcraft-cli.exe");
         let args: Vec<&str> = server["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
         assert_eq!(args, ["mcp", "--automation-read-root", r"C:\Users\me\Documents\PDFs", "--automation-write-root", r"C:\Users\me\Documents\PDFs"]);
     }
 
     #[test]
     fn claude_code_quotes_paths_for_each_shell() {
-        let c = Connection::new("/Applications/Lion PDF.app/Contents/MacOS/pdfcraft-cli", "/Users/me/it's here");
+        let c = Connection::new("/Applications/Runic Test.app/Contents/MacOS/pdfcraft-cli", "/Users/me/it's here");
         assert_eq!(
             c.claude_code(Shell::Posix),
-            "claude mcp add --scope user lion-pdf -- '/Applications/Lion PDF.app/Contents/MacOS/pdfcraft-cli' mcp \
+            "claude mcp add --scope user lion-pdf -- '/Applications/Runic Test.app/Contents/MacOS/pdfcraft-cli' mcp \
              --automation-read-root '/Users/me/it'\\''s here' --automation-write-root '/Users/me/it'\\''s here'"
         );
-        let w = Connection::new(r"C:\Program Files\Lion PDF\pdfcraft-cli.exe", r"D:\pdfs");
+        let w = Connection::new(r"C:\Program Files\Runic\pdfcraft-cli.exe", r"D:\pdfs");
         assert_eq!(
             w.claude_code(Shell::Windows),
-            r#"claude mcp add --scope user lion-pdf -- "C:\Program Files\Lion PDF\pdfcraft-cli.exe" mcp --automation-read-root D:\pdfs --automation-write-root D:\pdfs"#
+            r#"claude mcp add --scope user lion-pdf -- "C:\Program Files\Runic\pdfcraft-cli.exe" mcp --automation-read-root D:\pdfs --automation-write-root D:\pdfs"#
         );
     }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate the app icons from assets/app-icon/pdfcraft.svg and the Windows PDF file icon
-# from assets/app-icon/pdfcraft-document.svg. Both are master vectors.
+# Regenerate Runic app icons from the owned raster master and the Windows PDF file icon
+# from assets/app-icon/pdfcraft-document.svg. The app SVG is a generated raster wrapper.
 #
 # Needs: resvg (brew install resvg / cargo install resvg) and python3 (stdlib only, for the .ico).
 # On macOS, iconutil also writes the .icns. The outputs are committed, so building and packaging
@@ -9,14 +9,21 @@
 #
 #   packaging/icons.sh
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="$ROOT/assets/app-icon"
 SVG="$DIR/pdfcraft.svg"
 ID="ai.storyteller.pdfcraft"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+export TMPDIR="$ROOT/../.build/tmp"
+mkdir -p "$TMPDIR"
+TMPDIR="$(cd -P "$TMPDIR" && pwd)"
+TMP="$(mktemp -d "$TMPDIR/runic-icon.XXXXXX")"
+trap 'if [[ "$TMP" == "$TMPDIR"/runic-icon.* && -d "$TMP" && ! -L "$TMP" ]]; then rm -rf -- "$TMP"; fi' EXIT
 
 command -v resvg >/dev/null || { echo "error: resvg not found (brew install resvg)" >&2; exit 1; }
+# Keep the platform wrappers derived from the single owned original master.
+DATA="$(base64 < "$DIR/runic-master.png" | tr -d '\n')"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><image width="1024" height="1024" href="data:image/png;base64,%s"/></svg>\n' "$DATA" > "$SVG"
+cp "$SVG" "$DIR/pdfcraft-small.svg"
 
 # The master has transparent surroundings. macOS icons follow
 # Apple's grid instead: an 824 px body centred on a transparent 1024 canvas.
@@ -35,7 +42,7 @@ render() {
 # 1024 px PNG on Apple's grid (also the runtime Dock icon on macOS, see apps/pdfcraft/src/main.rs).
 render "$MAC" 1024 "$DIR/pdfcraft-1024.png"
 
-# The same engraving reverses its two colors for dark window chrome, Home and About.
+# Runic keeps its coloured mark in every theme; the document icon remains separate.
 sed -e 's/#0b0b0c/#SWAP/g' -e 's/#efe9dc/#0b0b0c/g' -e 's/#SWAP/#efe9dc/g' "$SVG" >"$TMP/dark.svg"
 render "$TMP/dark.svg" 256 "$DIR/pdfcraft-dark.png"
 

@@ -312,7 +312,6 @@ fn appearance(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) {
         }
     });
     ui.add_space(8.0);
-    ui.add(widgets::checkbox(&mut app.show_community, "Show community button in title bar"));
     if ui.add(widgets::checkbox(&mut app.show_page_edge_shadows, tl!("Show Page Edge Shadows"))).changed() {
         ui.ctx().request_repaint();
     }
@@ -440,7 +439,7 @@ fn documents(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) {
     widgets::section_title(ui, tl!("Files"));
     // The web build has no file paths to reopen.
     #[cfg(not(target_arch = "wasm32"))]
-    ui.add(widgets::checkbox(&mut app.reopen_last_session, tl!("Reopen the files that were open when PdfCraft last closed")));
+    ui.add(widgets::checkbox(&mut app.reopen_last_session, tl!("Reopen the files that were open when Runic last closed")));
     #[cfg(not(target_arch = "wasm32"))]
     ui.add(widgets::checkbox(&mut app.restore_last_view, tl!("Restore the last view (page, zoom and page display) when a document is opened again")));
     #[cfg(not(target_arch = "wasm32"))]
@@ -466,7 +465,7 @@ fn documents(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) {
     ui.add(widgets::checkbox(&mut app.invert_middle_drag, tl!("Invert middle-button drag")))
         .on_hover_text(tl!("Panning or auto-scrolling with the middle (wheel) button moves the page the other way."));
     ui.add(widgets::checkbox(&mut app.text_links, tl!("Open web and email addresses written in the page text")))
-        .on_hover_text(tl!("Only web (http, https) and email addresses open, and PdfCraft asks first, as for other links."));
+        .on_hover_text(tl!("Only web (http, https) and email addresses open, and Runic asks first, as for other links."));
 }
 
 fn reading(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) {
@@ -717,7 +716,7 @@ fn security(ui: &mut egui::Ui, app: &mut PdfCraftApp) {
 }
 
 fn assistant(ui: &mut egui::Ui, app: &mut PdfCraftApp) -> bool {
-    ui.label("Connect your own account. PdfCraft includes no shared AI login or API key.");
+    ui.label("Connect your own account. Runic includes no shared AI login or API key.");
     ui.add(widgets::checkbox(&mut app.assistant.settings.enabled, "Enable Assistant requests (off by default)"));
     let label = ui.label("Model ID");
     ui.add(widgets::line(&mut app.assistant.settings.model).char_limit(160).desired_width(260.0)).labelled_by(label.id);

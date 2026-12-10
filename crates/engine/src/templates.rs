@@ -94,9 +94,9 @@ impl Session {
                 .as_dict()
                 .and_then(|d| d.get(b"PdfCraftTemplate"))
                 .and_then(|v| doc.resolve(v).as_dict().cloned())
-                .ok_or_else(|| EditError::Invalid("This PDF is not a PdfCraft template".into()))?;
+                .ok_or_else(|| EditError::Invalid("This PDF is not a Runic template".into()))?;
             if meta.int(b"Version") != Some(1) {
-                return Err(EditError::Invalid("Unsupported PdfCraft template version; this build supports version 1".into()));
+                return Err(EditError::Invalid("Unsupported Runic template version; this build supports version 1".into()));
             }
             let read = |key: &[u8]| {
                 meta.get(key)

@@ -7,7 +7,7 @@ use egui_kittest::kittest::Queryable;
 use pdfcraft_ui_egui::PdfCraftApp;
 
 const BOXES: [&str; 3] = [
-    "Reopen the files that were open when PdfCraft last closed",
+    "Reopen the files that were open when Runic last closed",
     "Reload documents when their files change on disk",
     "Show validation marks over signed signatures",
 ];

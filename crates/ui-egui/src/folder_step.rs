@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use crate::PdfCraftApp;
 #[cfg(not(target_arch = "wasm32"))]
-use craft::docpath::names::natural_cmp as natural;
+use crate::combine_ui::natural;
 
 /// Of the file names in a folder, the PDF after `current` (before it when `forward` is false):
 /// names ending in `.pdf` in any case, not hidden ones, in natural order ("scan2" before
@@ -70,9 +70,8 @@ impl PdfCraftApp {
     /// Open the PDF after the active document's file in its folder (before it when `forward` is
     /// false). It opens like any other file, in its own tab, so the document shown keeps its tab
     /// and its unsaved changes; a file already open comes to the front. The folder is read on a
-    /// worker, so a slow network drive never holds the frame; without a running frame (tests) it is
-    /// read in place.
-    pub(crate) fn open_pdf_beside(&mut self, ctx: &egui::Context, forward: bool) {
+    /// worker, so a slow network drive never holds the frame (inline in tests, like the opens).
+    pub(crate) fn open_pdf_beside(&mut self, forward: bool) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             if self.folder_step.is_some() {
@@ -82,17 +81,19 @@ impl PdfCraftApp {
                 self.notify_tr("This document isn't in a folder yet: save it first");
                 return;
             };
-            let inline = cfg!(test) || ctx.cumulative_pass_nr() == 0;
+            let inline = self.ctx.is_none() || self.run_inline;
             let (sender, receiver) = std::sync::mpsc::channel();
             let scan = path.clone();
-            let repaint = ctx.clone();
+            let ctx = self.ctx.clone();
             let work = move || {
                 let _ = sender.send(pdf_beside_on_disk(std::path::Path::new(&scan), forward));
-                repaint.request_repaint();
+                if let Some(ctx) = ctx {
+                    ctx.request_repaint();
+                }
             };
             if inline {
                 work();
-            } else if let Err(e) = std::thread::Builder::new().name("lion-folder-step".into()).spawn(work) {
+            } else if let Err(e) = std::thread::Builder::new().name("pdfcraft-folder-step".into()).spawn(work) {
                 let folder = std::path::Path::new(&path).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
                 self.notify_fmt("Couldn't read {name}: {e}", &[("name", &folder), ("e", &e.to_string())]);
                 return;
@@ -104,7 +105,7 @@ impl PdfCraftApp {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        let _ = (ctx, forward);
+        let _ = forward;
     }
 
     /// Act on a finished folder scan, if there is one.

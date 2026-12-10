@@ -35,7 +35,7 @@ pub fn validate_ocr_words<'a>(words: impl IntoIterator<Item = &'a PlacedWord>) -
 /// when both are available.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum EngineChoice {
-    /// Lion PDF's engine (the default): ocrs detection with PP-OCR recognition for accented
+    /// Runic's engine (the default): ocrs detection with PP-OCR recognition for accented
     /// Latin, the multilingual PaddleOCR models for Japanese, Chinese and the Nordic languages,
     /// and PP-LCNet page orientation, deskew and paper-edge crop (`pdfcraft_ocr::lion`).
     #[default]
@@ -44,13 +44,13 @@ pub enum EngineChoice {
     Ocrs,
     /// The installed `tesseract` binary, as an external process.
     Tesseract,
-    /// Ensemble: Lion PDF's engine first (ocrs when its models are missing), Tesseract as the
+    /// Ensemble: Runic's engine first (ocrs when its models are missing), Tesseract as the
     /// secondary when available.
     Auto,
 }
 
 impl EngineChoice {
-    /// Parse a choice; unknown names fall back to the default (Lion PDF's engine), like Acrobat's dialogs
+    /// Parse a choice; unknown names fall back to the default (Runic's engine), like Acrobat's dialogs
     /// fall back for unknown persisted values.
     pub fn parse(s: &str) -> EngineChoice {
         match s.trim().to_ascii_lowercase().as_str() {
@@ -161,11 +161,11 @@ pub struct OcrSettings {
     /// file; an invalid configuration makes the engine unavailable rather than silently
     /// searching the PATH. `None` means the PATH search decides.
     pub tesseract_path: Option<String>,
-    /// Lion PDF: crop each page to the paper the scanner found (its CropBox), `crop_margin`
+    /// Runic: crop each page to the paper the scanner found (its CropBox), `crop_margin`
     /// points outside it.
     pub auto_crop: bool,
     pub crop_margin: f64,
-    /// Lion PDF: read the words. Off, only the page corrections (orientation, deskew, crop)
+    /// Runic: read the words. Off, only the page corrections (orientation, deskew, crop)
     /// are made.
     pub recognize: bool,
 }
@@ -216,7 +216,7 @@ impl Default for OcrSettings {
             force_ocr: false,
             engine: EngineChoice::default(),
             strategy: MergeStrategy::default(),
-            // Lion PDF corrects orientation and skew by default.
+            // Runic corrects orientation and skew by default.
             auto_rotate: true,
             deskew: true,
             denoise: false,
@@ -244,9 +244,9 @@ pub struct OcrPage {
     /// Notes about a partial reading: the words stand, but something on the way did not (an
     /// ensemble partner failed and the page keeps the primary engine's reading alone).
     pub notes: Vec<String>,
-    /// Lion PDF's engine: the turn and skew the page is corrected by when the words are added.
+    /// Runic's engine: the turn and skew the page is corrected by when the words are added.
     pub correction: pdfcraft_ocr::scan::Correction,
-    /// Lion PDF's engine: the paper found on the page, in user space, to crop the page to.
+    /// Runic's engine: the paper found on the page, in user space, to crop the page to.
     pub crop: Option<[f64; 4]>,
 }
 
@@ -286,10 +286,10 @@ struct EngineCache {
     ocrs: Option<Arc<dyn Recognizer>>,
 }
 
-/// Lion PDF's engine, shared: it loads its models for a language once and keeps them.
+/// Runic's engine, shared: it loads its models for a language once and keeps them.
 static LION: std::sync::LazyLock<Arc<pdfcraft_ocr::LionRecognizer>> = std::sync::LazyLock::new(|| Arc::new(pdfcraft_ocr::LionRecognizer::new()));
 
-/// Lion PDF's engine, when its models are installed.
+/// Runic's engine, when its models are installed.
 fn lion_engine() -> Option<Arc<dyn Recognizer>> {
     pdfcraft_ocr::LionModels::find().map(|_| LION.clone() as Arc<dyn Recognizer>)
 }
@@ -602,12 +602,12 @@ pub fn recognizers(settings: &OcrSettings) -> Result<Recognizers, String> {
     }
 }
 
-/// Lion PDF: whether Lion PDF's engine has the models `language` needs.
+/// Runic: whether Runic's engine has the models `language` needs.
 pub fn available_for(language: &str) -> bool {
     pdfcraft_ocr::LionModels::find_for(language).is_some()
 }
 
-/// Lion PDF's engine alone, for callers that read with it directly.
+/// Runic's engine alone, for callers that read with it directly.
 pub fn engine() -> Result<Recognizers, String> {
     recognizers(&OcrSettings { engine: EngineChoice::Lion, ..Default::default() })
 }
@@ -663,7 +663,7 @@ pub fn engine_unavailable_reason(engine: EngineChoice) -> Option<String> {
     #[cfg(target_arch = "wasm32")]
     let tesseract: Result<(), String> = Err(tesseract_unavailable());
     match engine {
-        // Lion PDF's engine falls back to ocrs's models when its own are not installed.
+        // Runic's engine falls back to ocrs's models when its own are not installed.
         EngineChoice::Lion => (!ocrs && pdfcraft_ocr::LionModels::find().is_none()).then(models_missing),
         EngineChoice::Ocrs => (!ocrs).then(models_missing),
         EngineChoice::Tesseract => tesseract.err(),
@@ -875,7 +875,7 @@ impl OcrSteps {
         // back in processed coordinates and are mapped to the ORIGINAL raster's before
         // placement. The render dpi is the real one (pixels per point × 72), never a
         // fixed value.
-        // Lion PDF's engine corrects the page itself: the paper it finds becomes the page's crop,
+        // Runic's engine corrects the page itself: the paper it finds becomes the page's crop,
         // and the turn PP-LCNet reads and the skew of its lines are made on the page when the
         // words are added (`Session::apply_ocr`). The words are read from the corrected pixels.
         let lion = settings.engine == EngineChoice::Lion && (settings.auto_crop || settings.auto_rotate || settings.deskew);
@@ -923,7 +923,7 @@ pub struct OcrShot {
     image: Option<OcrImage>,
     /// Processed pixels → the rendered raster's (the exact inverse of preprocessing).
     inverse: pdfcraft_ocr::preprocess::InverseTransform,
-    /// Lion PDF's engine: the page corrections to make with the words ([`OcrPage::correction`],
+    /// Runic's engine: the page corrections to make with the words ([`OcrPage::correction`],
     /// [`OcrPage::crop`]), and whether words are read at all.
     correction: pdfcraft_ocr::scan::Correction,
     page_crop: Option<[f64; 4]>,
@@ -1019,7 +1019,7 @@ impl OcrShot {
     }
 }
 
-/// Lion PDF's page corrections for `image` (the rendered page, or the region of it starting at
+/// Runic's page corrections for `image` (the rendered page, or the region of it starting at
 /// `offset`): the paper found on it (`auto_crop`), the turn PP-LCNet reads (`auto_rotate`) and the
 /// skew of its lines (`deskew`). Returns the corrected image, the map from its pixels back to
 /// `image`'s, the correction and the crop in user space.
@@ -1052,7 +1052,7 @@ fn lion_correct(
     });
     let [left, top, right, bottom] = bounds.unwrap_or([0, 0, width, height]);
     let cropped = image::imageops::crop_imm(&rgb, left, top, right - left, bottom - top).to_image();
-    // Orientation needs Lion PDF's models; without them (another engine reads the page) the page
+    // Orientation needs Runic's models; without them (another engine reads the page) the page
     // is left as it is turned rather than the reading refused.
     let rotation = match settings.auto_rotate.then(|| LION.engine(&settings.language).ok()).flatten() {
         Some(engine) => engine.orientation(&cropped).map_err(|e| e.to_string())?,
@@ -1149,7 +1149,7 @@ impl Session {
             if !p.words.is_empty() {
                 edits.push(Edit::AddOcrText { page: p.page, words: p.words.clone() });
             }
-            // Lion PDF: the page corrections its engine found, in one undo step with the words.
+            // Runic: the page corrections its engine found, in one undo step with the words.
             if let Some(rect) = p.crop {
                 edits.push(Edit::SetPageBox { pages: vec![p.page], which: crate::PageBox::Crop, spec: crate::BoxSpec::Rect(rect) });
             }
@@ -1284,7 +1284,7 @@ impl Session {
 
     /// Recognise text on `pages` and add it, in one call (the CLI and agents use this).
     pub fn recognize_text(&mut self, id: DocId, pages: &[usize], settings: OcrSettings) -> Result<Vec<OcrPage>, String> {
-        // Lion PDF: a crop margin is checked, not clamped.
+        // Runic: a crop margin is checked, not clamped.
         if !settings.crop_margin.is_finite() || !(0.0..=20.0).contains(&settings.crop_margin) {
             return Err("crop margin must be between 0 and 20 pt".into());
         }
@@ -1426,7 +1426,7 @@ impl FileJob {
 
     /// Add the words found and save: the searchable file, or the original when nothing was found.
     pub fn finish(mut self, pages: Vec<OcrPage>) -> Result<FileResult, String> {
-        // Lion PDF: a file whose pages were only corrected (rotated, deskewed or cropped) is saved
+        // Runic: a file whose pages were only corrected (rotated, deskewed or cropped) is saved
         // too, with no words.
         let corrected = pages.iter().any(|p| p.skipped.is_none() && p.changed());
         if self.session.apply_ocr(self.id, &pages).map_err(|e| e.to_string())? == 0 && !corrected {
@@ -1577,7 +1577,7 @@ mod tests {
         assert_eq!(EngineChoice::Tesseract.default_strategy(), MergeStrategy::PrimaryOnly);
     }
 
-    /// Settings default to Lion PDF's engine, PrimaryOnly, Lion's orientation and skew
+    /// Settings default to Runic's engine, PrimaryOnly, Lion's orientation and skew
     /// correction (no other preprocessing), searchable.
     #[test]
     fn settings_default_to_the_lion_engine() {
@@ -2551,7 +2551,7 @@ mod tests {
         let scan = s.create_from_images(&[("1.png".into(), png)]).unwrap();
         let mut reader = Session::new();
         let id = reader.open("scan.pdf", None, scan, None).unwrap();
-        // ocrs's own line padding is what is measured here, without Lion PDF's correction.
+        // ocrs's own line padding is what is measured here, without Runic's correction.
         let ocrs = OcrSettings { engine: EngineChoice::Ocrs, auto_rotate: false, deskew: false, ..Default::default() };
         let read = reader.recognize_text(id, &[], ocrs).unwrap()[0].text();
         let (got, want): (Vec<&str>, Vec<&str>) = (read.split_whitespace().collect(), text.split_whitespace().collect());

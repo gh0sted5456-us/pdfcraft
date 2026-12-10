@@ -18,7 +18,7 @@ pub fn prove(id: &DigitalId, expected: &Certificate, binding: &[u8]) -> Result<(
     let mut nonce = [0u8; 32];
     getrandom::fill(&mut nonce).map_err(|e| SignError::Crypto(format!("Couldn't create an ownership challenge: {e}")))?;
     let alg = DigestAlg::Sha256;
-    let mut challenge = b"PdfCraft signature removal key proof v1\0".to_vec();
+    let mut challenge = b"Runic signature removal key proof v1\0".to_vec();
     challenge.extend_from_slice(&nonce);
     challenge.extend_from_slice(&alg.digest(&[binding]));
     let value = id.key.sign(alg, &challenge)?;

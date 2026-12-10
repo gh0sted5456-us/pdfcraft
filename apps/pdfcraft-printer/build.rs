@@ -18,8 +18,8 @@ fn main() {
     let desktop = std::env::var_os("CARGO_FEATURE_DESKTOP_ONLY").is_some();
     resource
         .set_icon("../../assets/app-icon/pdfcraft.ico")
-        .set("ProductName", if desktop { "Lion PDF" } else { "PdfCraft Printer" })
-        .set("FileDescription", if desktop { "Lion PDF setup" } else { "PdfCraft printer component and setup" })
+        .set("ProductName", if desktop { "Runic" } else { "Runic Printer" })
+        .set("FileDescription", if desktop { "Runic setup" } else { "Runic printer component and setup" })
         .set_manifest(&manifest);
     if let Err(error) = resource.compile() {
         println!("cargo::error=Could not embed Windows printer resources: {error}");

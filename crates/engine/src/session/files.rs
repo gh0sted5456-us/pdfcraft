@@ -85,7 +85,7 @@ impl Session {
             SourceKind::Image => self.create_from_images(&[(name.to_string(), bytes.to_vec())]),
             SourceKind::Text => self.create_from_text(title, &decode_text(bytes)),
             SourceKind::Office => office_to_pdf(name, bytes),
-            // Lion PDF: a .pdfcraft-template opens as a new working copy of its PDF.
+            // Runic: a .pdfcraft-template opens as a new working copy of its PDF.
             SourceKind::Template => self.import_template(bytes.clone()).map(|(_, pdf)| pdf),
         })
         .map_err(|_| EditError::Source(format!("{name}: the file could not be read")))?;

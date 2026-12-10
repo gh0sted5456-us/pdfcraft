@@ -2,7 +2,7 @@
 
 fn main() -> std::process::ExitCode {
     #[cfg(target_os = "linux")]
-    let result = std::panic::catch_unwind(pdfcraft_printer::cups::run).unwrap_or_else(|_| Err("PdfCraft Printer could not finish the job".into()));
+    let result = std::panic::catch_unwind(pdfcraft_printer::cups::run).unwrap_or_else(|_| Err("Runic Printer could not finish the job".into()));
     #[cfg(not(target_os = "linux"))]
     let result: Result<(), String> = Err("This printer component is for Linux CUPS".into());
     match result {

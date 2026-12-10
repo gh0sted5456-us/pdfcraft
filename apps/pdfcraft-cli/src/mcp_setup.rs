@@ -1,4 +1,4 @@
-//! `pdfcraft-cli mcp-setup`: print the settings that connect an AI assistant to Lion PDF's MCP
+//! `pdfcraft-cli mcp-setup`: print the settings that connect an AI assistant to Runic's MCP
 //! server. Nothing is registered or started: the person copies the text into their client.
 
 use std::path::{Path, PathBuf};
@@ -69,11 +69,11 @@ fn print(c: &Connection, client: Client) -> Result<(), CliError> {
     let missing = if Path::new(&c.cli).is_file() {
         String::new()
     } else {
-        format!("\nNote: {} was not found; install Lion PDF, or point \"command\" at pdfcraft-cli.\n", c.cli.display())
+        format!("\nNote: {} was not found; install Runic, or point \"command\" at pdfcraft-cli.\n", c.cli.display())
     };
     stdout_line(format_args!(
-        "Lion PDF MCP server: an AI assistant connected with these settings can create, edit and save PDFs\n\
-         in {folder} (and nowhere else). Lion PDF starts nothing itself: your AI client runs the server.\n{missing}\n\
+        "Runic MCP server: an AI assistant connected with these settings can create, edit and save PDFs\n\
+         in {folder} (and nowhere else). Runic starts nothing itself: your AI client runs the server.\n{missing}\n\
          Claude Desktop: add this to {desktop} (Settings > Developer > Edit Config), then restart it:\n\n{json}\n\n\
          Claude Code: run\n\n  {code}\n\n\
          Other MCP clients (Cursor, VS Code, ...): use the same \"mcpServers\" block.",

@@ -9,7 +9,7 @@ use crate::{
     decode_data_file, embed_image, field_table, fit_picture, image_content_type, is_xfa_data_file, js, mark_source, measure, model_poster, strip_xfa,
     unrestricted, xfa, xfa_after_data_change,
 };
-// Lion PDF
+// Runic
 use crate::{CertificateProtection, ObjectAlign, PathStyle};
 
 mod labels;
@@ -368,6 +368,13 @@ pub enum Edit {
         name: String,
         pages: Vec<usize>,
     },
+    /// Copy selected widgets as a new, independently named field.
+    PasteField {
+        name: String,
+        widgets: Vec<usize>,
+        page: usize,
+        offset: [f64; 2],
+    },
     DeleteField {
         name: String,
     },
@@ -703,7 +710,7 @@ pub enum Edit {
         label: String,
         edits: Vec<Edit>,
     },
-    // ── Lion PDF ──
+    // ── Runic ──
     /// Save PdfCraft AI exclusion in the catalog or selected page dictionaries.
     SetAiConfidential {
         pages: Option<Vec<usize>>,

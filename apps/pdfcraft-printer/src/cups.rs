@@ -24,7 +24,7 @@ fn read_job(input: impl Read, canceled: &AtomicBool) -> Result<Vec<u8>, String> 
         bytes.extend_from_slice(chunk.get(..count).ok_or("Invalid PDF read size")?);
     }
     if !bytes.starts_with(b"%PDF-") {
-        return Err("PdfCraft Printer accepts PDF print jobs; no raster or PostScript fallback was used".into());
+        return Err("Runic Printer accepts PDF print jobs; no raster or PostScript fallback was used".into());
     }
     Ok(bytes)
 }
@@ -78,11 +78,11 @@ pub fn run() -> Result<(), String> {
     signal_hook::flag::register(signal_hook::consts::SIGTERM, canceled.clone()).map_err(|e| e.to_string())?;
     let args: Vec<_> = std::env::args_os().collect();
     if args.len() == 1 {
-        println!("direct pdfcraft:/ \"PdfCraft Printer\" \"PdfCraft Printer\"");
+        println!("direct pdfcraft:/ \"Runic Printer\" \"Runic Printer\"");
         return Ok(());
     }
     if !matches!(args.len(), 6 | 7) || std::env::var("DEVICE_URI").as_deref() != Ok("pdfcraft:/") {
-        return Err("Use the installed PdfCraft Printer CUPS queue".into());
+        return Err("Use the installed Runic Printer CUPS queue".into());
     }
     if !rustix::process::getuid().is_root() {
         return Err("CUPS must run this backend with its installed root-only permissions".into());
@@ -122,7 +122,7 @@ pub fn run() -> Result<(), String> {
     };
     let job = args.get(1).and_then(|s| s.to_str()).ok_or("Invalid CUPS job id")?;
     let path = save(&directory, job, &bytes, &canceled)?;
-    eprintln!("INFO: PdfCraft Printer saved {}", path.display());
+    eprintln!("INFO: Runic Printer saved {}", path.display());
     Ok(())
 }
 

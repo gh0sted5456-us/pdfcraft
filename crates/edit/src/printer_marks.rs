@@ -334,14 +334,14 @@ pub fn add_printer_marks(doc: &mut Document, pages: &[usize], marks: &PrinterMar
         }
         let page = page_list(doc).get(i).cloned().ok_or(EditError::NoSuchPage(i))?;
         let mut content = marks.content(trim_points, bleed_points, i + 1, count);
-        // Lion PDF: never take over a font the page already draws with under /PCHelv.
+        // Runic: never take over a font the page already draws with under /PCHelv.
         let mut faces: Vec<(Vec<u8>, &str)> = Vec::new();
         if marks.page_info {
             let name = free_font_name(doc, &page_fonts(doc, &page), "PCHelv", "Helvetica");
             content = content.replace("/PCHelv ", &format!("/{name} "));
             faces.push((name.into_bytes(), "Helvetica"));
         }
-        // Lion PDF: marks keep their physical size on pages with a UserUnit.
+        // Runic: marks keep their physical size on pages with a UserUnit.
         let body = format!("{}{}{}", begin(MarkKind::PrinterMarks, "PrinterMarks", [1.0 / unit, 0.0, 0.0, 1.0 / unit, 0.0, 0.0]), content, END);
         add_page_resources(doc, &page, None, &faces)?;
         let page = page_list(doc).get(i).cloned().ok_or(EditError::NoSuchPage(i))?;

@@ -98,7 +98,7 @@ mod tests {
             DigestAlg,
             timestamp::{TimestampQuery, parse_response, token_certs},
         };
-        let digest = DigestAlg::Sha256.digest(&[b"PdfCraft synthetic timestamp service check"]);
+        let digest = DigestAlg::Sha256.digest(&[b"Runic synthetic timestamp service check"]);
         let mut query = TimestampQuery::new(DigestAlg::Sha256, digest).unwrap();
         query.nonce = Some(854349732);
         let reply = TimestampServer::new(DEFAULT_SERVER).unwrap().timestamp(&query.encode().unwrap()).unwrap();

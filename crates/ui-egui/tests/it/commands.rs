@@ -1,22 +1,14 @@
 //! The command registry drives menus, shortcuts and the palette: every registered command must
-//! be implemented, disabled commands must say why, and the app's platform split of chords holds.
-//! The palette's own listing and Enter-runs behaviour, the shortcut catalog and the chord text are
-//! the framework's to test.
+//! be implemented, disabled commands must say why, and every surface must reach the same action.
 
-use std::sync::Arc;
-
-use crate::control::{ControlClient, app_with_files, new_app, ok};
 use crate::support;
 
-use crate::support::AppHarness as _;
-use craft::host::{Picked, ScriptedFiles};
 use egui::os::OperatingSystem;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use pdfcraft_engine::commands::COMMANDS;
-use pdfcraft_ui_egui::PdfCraftApp;
-use serde_json::json;
+use pdfcraft_ui_egui::{Dialog, PdfCraftApp};
 
 fn fixture(n: usize) -> Vec<u8> {
     let mut objs: Vec<String> = vec!["<< /Type /Catalog /Pages 2 0 R >>".into()];
@@ -43,53 +35,40 @@ fn fixture(n: usize) -> Vec<u8> {
     out
 }
 
-/// An app with three pages open, and the control channel attached for what only `ui.state` reports.
-fn harness_controlled() -> (Harness<'static, PdfCraftApp>, ControlClient) {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
-        crate::support::install_runtime(&cc.egui_ctx);
-        {
-            let mut app = new_app();
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
-            app.attach_control(craft::automation::ControlChannel::new(rx), None);
-            app.open_bytes(&egui::Context::default(), "doc.pdf", None, fixture(3)).unwrap();
-            app
-        }
+fn harness() -> Harness<'static, PdfCraftApp> {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.open_bytes("doc.pdf", None, fixture(3)).unwrap();
+        app
     });
     h.run_steps(4);
-    (h, tx)
+    h
 }
 
-fn harness() -> Harness<'static, PdfCraftApp> {
-    harness_controlled().0
-}
-
-/// Whether the palette is on screen: its command rows are list-box options in the access tree.
-fn palette_open(h: &Harness<'static, PdfCraftApp>) -> bool {
-    h.query_all_by_role(egui::accesskit::Role::ListBoxOption).next().is_some()
-}
-
-/// Whether the comments panel is open, as the dock layout `ui.state` reports it says.
-// PLAN: assumed `ui.state["side_panels"]` (pdf-hub-w3, from `side_panels::state`) names the open
-// panel; the panel is found by its name, not by the report's shape.
-fn comments_panel_open(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient) -> bool {
-    ok(h, c, "ui.state", json!({}))["side_panels"].to_string().to_lowercase().contains("comment")
-}
-
-/// Whether the last frame asked the window to close.
-fn close_requested(h: &Harness<'static, PdfCraftApp>) -> bool {
-    h.output().viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::Close)))
-}
-
-/// Whether the export dialog a tool opens is on screen: the only dialog these tests open.
-fn export_open(h: &Harness<'static, PdfCraftApp>) -> bool {
-    support::dialog_open(h)
-}
-
-/// Runs the registry command `id` as the menu does, with the harness's own context.
-fn run_command(h: &mut Harness<'static, PdfCraftApp>, id: &str) {
-    let ctx = h.ctx.clone();
-    h.state_mut().run_command(&ctx, id);
+#[test]
+fn language_and_spelling_are_separate_and_persist_regional_english() {
+    let mut h = harness();
+    assert!(h.state_mut().execute("app.language_spelling"));
+    h.run_steps(3);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Language");
+    h.state_mut().set_option("language", "en-GB").unwrap();
+    h.state_mut().set_option("spelling-language", "es-MX").unwrap();
+    h.state_mut().set_option("spell-check", "false").unwrap();
+    h.run_steps(3);
+    h.get_by_label("Spelling language");
+    if let Ok(dir) = std::env::var("PDFCRAFT_SHOTS") {
+        h.render().unwrap().save(format!("{dir}/language-spelling-preferences.png")).unwrap();
+    }
+    let saved = h.state().persist();
+    let mut restored = PdfCraftApp::new();
+    restored.restore(&saved);
+    let settings: serde_json::Value = serde_json::from_str(&restored.persist()).unwrap();
+    assert_eq!(settings["language"], "en-gb");
+    assert_eq!(settings["spelling"]["language"], "es-MX");
+    assert_eq!(settings["spelling"]["enabled"], false);
+    assert!(restored.set_option("spelling-language", "../es").is_err());
+    assert_eq!(pdfcraft_ui_egui::i18n::lang_from_tag("en_GB.UTF-8").unwrap().code(), "en-gb");
 }
 
 /// Commands that open a native file picker can't run headless.
@@ -111,6 +90,7 @@ const PICKERS: &[&str] = &[
     "export.pptx",
     "export.html",
     "export.rtf",
+    "export.markdown",
     "measure.export",
 ];
 
@@ -121,13 +101,10 @@ fn every_registered_command_is_implemented() {
         if PICKERS.contains(&spec.id) || spec.id == "edit.copy" {
             continue;
         }
-        // A picker the list above misses (file.pin_folder, create.multiple_separate did) must not
-        // open a real file dialog on the desktop running the tests: the scripted files answer it
-        // as a cancel, which is what a service with nothing queued does.
-        let mut app = app_with_files(Arc::new(ScriptedFiles::new()));
-        app.set_option(&egui::Context::default(), "language", "en").unwrap();
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
         if spec.id.starts_with("form.") || spec.id == "comment.flatten" {
-            app.open_bytes(&egui::Context::default(), "form.pdf", None, include_bytes!("../data/form.pdf").to_vec()).unwrap();
+            app.open_bytes("form.pdf", None, include_bytes!("../data/form.pdf").to_vec()).unwrap();
         } else if spec.id == "protect.unlock" {
             // Only a permissions password: opens restricted, and can be unlocked.
             let mut doc = pdfcraft_cos::Document::open(std::sync::Arc::new(fixture(3))).unwrap();
@@ -140,34 +117,31 @@ fn every_registered_command_is_implemented() {
                 seed: [5; 32],
             })
             .unwrap();
-            app.open_bytes(&egui::Context::default(), "restricted.pdf", None, pdfcraft_cos::write_full(&doc, &Default::default()).unwrap()).unwrap();
+            app.open_bytes("restricted.pdf", None, pdfcraft_cos::write_full(&doc, &Default::default()).unwrap()).unwrap();
         } else {
-            app.open_bytes(&egui::Context::default(), "doc.pdf", None, fixture(3)).unwrap();
+            app.open_bytes("doc.pdf", None, fixture(3)).unwrap();
         }
         // Give undo/redo something to do.
-        app.apply_edit(&egui::Context::default(), pdfcraft_engine::Edit::RotatePages { pages: vec![0], degrees: 90 });
+        app.apply_edit(pdfcraft_engine::Edit::RotatePages { pages: vec![0], degrees: 90 });
         if spec.id == "edit.redo" {
-            app.undo(&egui::Context::default());
+            app.undo();
         }
         if spec.id == "prepress.marks.remove" {
             use pdfcraft_engine::{Edit, PrinterMarks};
-            app.apply_edit(&egui::Context::default(), Edit::AddPrinterMarks { pages: vec![0], settings: PrinterMarks::default(), replace: false });
+            app.apply_edit(Edit::AddPrinterMarks { pages: vec![0], settings: PrinterMarks::default(), replace: false });
         }
         // Copying comments needs a selected comment; pasting needs copied ones.
         if matches!(spec.id, "comment.copy" | "comment.paste") {
             let shape = pdfcraft_engine::Shape::Rectangle { rect: [10.0, 10.0, 50.0, 50.0] };
             let style = pdfcraft_engine::Style::default_for(&shape);
-            assert!(app.apply_edit(
-                &egui::Context::default(),
-                pdfcraft_engine::Edit::AddAnnotation(pdfcraft_engine::NewAnnotation {
-                    page: 0,
-                    shape,
-                    style,
-                    contents: String::new(),
-                    author: String::new(),
-                })
-            ));
-            app.views[0].session.comments.select_only((0, 0));
+            assert!(app.apply_edit(pdfcraft_engine::Edit::AddAnnotation(pdfcraft_engine::NewAnnotation {
+                page: 0,
+                shape,
+                style,
+                contents: String::new(),
+                author: String::new(),
+            })));
+            app.views[0].comments.select_only((0, 0));
             if spec.id == "comment.paste" {
                 assert!(app.copy_selected_comments(0));
             }
@@ -176,57 +150,50 @@ fn every_registered_command_is_implemented() {
             use pdfcraft_engine::{Background, Edit, HeaderFooter, Watermark};
             let mut hf = HeaderFooter::default();
             hf.text[1] = "x".into();
-            app.apply_edit(&egui::Context::default(), Edit::AddHeaderFooter { pages: vec![0], settings: hf, replace: false });
-            app.apply_edit(
-                &egui::Context::default(),
-                Edit::AddWatermark { pages: vec![0], settings: Watermark { text: "x".into(), ..Watermark::default() }, replace: false, file: None },
-            );
-            app.apply_edit(
-                &egui::Context::default(),
-                Edit::AddBackground {
-                    pages: vec![0],
-                    settings: Background { color: [1.0; 3], opacity: 1.0, ..Background::default() },
-                    replace: false,
-                    file: None,
-                },
-            );
+            app.apply_edit(Edit::AddHeaderFooter { pages: vec![0], settings: hf, replace: false });
+            app.apply_edit(Edit::AddWatermark {
+                pages: vec![0],
+                settings: Watermark { text: "x".into(), ..Watermark::default() },
+                replace: false,
+                file: None,
+            });
+            app.apply_edit(Edit::AddBackground {
+                pages: vec![0],
+                settings: Background { color: [1.0; 3], opacity: 1.0, ..Background::default() },
+                replace: false,
+                file: None,
+            });
         }
         if matches!(spec.id, "comment.flatten" | "comment.export" | "comment.summarize") {
             use pdfcraft_engine::{Edit, NewAnnotation, Shape, Style};
             let shape = Shape::Rectangle { rect: [10.0, 10.0, 50.0, 50.0] };
-            app.apply_edit(
-                &egui::Context::default(),
-                Edit::AddAnnotation(NewAnnotation {
-                    page: 0,
-                    style: Style::default_for(&shape),
-                    shape,
-                    contents: String::new(),
-                    author: String::new(),
-                }),
-            );
+            app.apply_edit(Edit::AddAnnotation(NewAnnotation {
+                page: 0,
+                style: Style::default_for(&shape),
+                shape,
+                contents: String::new(),
+                author: String::new(),
+            }));
         }
         if spec.id.starts_with("redact.") {
             use pdfcraft_engine::{Edit, NewAnnotation, Shape, Style};
             let shape =
                 Shape::Redact { quads: vec![pdfcraft_engine::rect_quad([10.0, 10.0, 50.0, 50.0])], overlay: String::new(), look: Default::default() };
-            app.apply_edit(
-                &egui::Context::default(),
-                Edit::AddAnnotation(NewAnnotation {
-                    page: 0,
-                    style: Style::default_for(&shape),
-                    shape,
-                    contents: String::new(),
-                    author: String::new(),
-                }),
-            );
+            app.apply_edit(Edit::AddAnnotation(NewAnnotation {
+                page: 0,
+                style: Style::default_for(&shape),
+                shape,
+                contents: String::new(),
+                author: String::new(),
+            }));
         }
         if spec.id == "protect.remove" {
             let p = pdfcraft_engine::Protection { open_password: Some("pw".into()), ..Default::default() };
-            app.apply_edit(&egui::Context::default(), pdfcraft_engine::Edit::Protect(p));
+            app.apply_edit(pdfcraft_engine::Edit::Protect(p));
         }
         // The cover toggle needs two-page view first (it is disabled elsewhere).
         if spec.id == "view.layout.cover" {
-            app.set_option(&egui::Context::default(), "layout", "two-up").unwrap();
+            app.set_option("layout", "two-up").unwrap();
         }
         // History commands need a real jump (and Back first to make Forward available).
         if matches!(spec.id, "view.previous_view" | "view.next_view") {
@@ -235,57 +202,36 @@ fn every_registered_command_is_implemented() {
                 assert!(app.views[0].view_history(false));
             }
         }
-        assert!(app.execute(&egui::Context::default(), spec.id), "{} is registered but not implemented (or wrongly disabled)", spec.id);
+        let dir = std::env::temp_dir().join(format!("pdfcraft-cmd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        app.save_override = Some(dir.join("out.pdf").to_string_lossy().into_owned());
+        // A picker the list above misses (file.pin_folder, create.multiple_separate did) must not
+        // open a real file dialog on the desktop running the tests: answer it as a cancel.
+        app.pick_override = Some(Vec::new());
+        if spec.id == "file.detach_tab" {
+            // This harness has no native window host. The host-enabled command is exercised by
+            // tab_windows::tests::tear_off_close_uses_save_discard_cancel_and_does_not_close_other_windows.
+            assert!(!app.can_detach_tab(app.views[0].id));
+            assert!(!app.execute(spec.id));
+            continue;
+        }
+        assert!(app.execute(spec.id), "{} is registered but not implemented (or wrongly disabled)", spec.id);
     }
 }
 
-/// A disabled command says why. The first two have a chord, which is pressed as a user would; the
-/// cover page has none, so the command table fires it.
 #[test]
 fn disabled_commands_explain_themselves() {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| {
-        crate::support::install_runtime(&cc.egui_ctx);
-        {
-            let mut app = new_app();
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
-            app
-        }
-    });
-    h.run_steps(3);
-    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
-    h.run_steps(3);
-    assert_eq!(support::shown_notice(&h).as_deref(), Some("Open a document first"));
-    let ctx_h = h.ctx.clone();
-    h.state_mut().open_bytes(&ctx_h, "doc.pdf", None, fixture(2)).unwrap();
-    h.run_steps(3);
-    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
-    h.run_steps(3);
-    assert_eq!(support::shown_notice(&h).as_deref(), Some("Nothing to undo"));
+    let mut app = PdfCraftApp::new();
+    app.set_option("language", "en").unwrap();
+    assert!(!app.execute("file.save"));
+    assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("Open a document first"));
+    app.open_bytes("doc.pdf", None, fixture(2)).unwrap();
+    assert!(!app.execute("edit.undo"));
+    assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("Nothing to undo"));
     // View state counts too: the cover page exists only in two-page view.
-    assert!(!h.execute("view.layout.cover"));
-    h.run_steps(3);
-    assert_eq!(support::shown_notice(&h).as_deref(), Some("Switch to two-page view first to show the cover page"));
-    assert!(!h.execute("no.such.command"));
-}
-
-/// An app on a file service that answers the first pick with `picked`, none queued when `None`.
-fn harness_picking(picked: Option<&std::path::Path>, setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, PdfCraftApp> {
-    let files = match picked {
-        Some(path) => ScriptedFiles::answering([Picked::Paths(vec![path.to_path_buf()])]).with_file(path, fixture(2)),
-        None => ScriptedFiles::new(),
-    };
-    let files = Arc::new(files);
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
-        crate::support::install_runtime(&cc.egui_ctx);
-        {
-            let mut app = app_with_files(files);
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
-            setup(&mut app);
-            app
-        }
-    });
-    h.run_steps(2);
-    h
+    assert!(!app.execute("view.layout.cover"));
+    assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("Switch to two-page view first to show the cover page"));
+    assert!(!app.execute("no.such.command"));
 }
 
 #[test]
@@ -294,23 +240,34 @@ fn a_tool_chosen_with_no_document_asks_for_one_and_runs_on_it() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("picked.pdf");
     std::fs::write(&path, fixture(2)).unwrap();
-    let mut h = harness_picking(Some(&path), |_| {});
-    run_command(&mut h, "export.text");
-    assert!(
-        support::step_until(&mut h, |h| h.state().active.is_some() && export_open(h)),
-        "timed out waiting for the picked document and chosen tool"
-    );
+    let pick = path.to_string_lossy().into_owned();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.pick_override = Some(vec![pick]);
+        app
+    });
+    h.run_steps(2);
+    h.state_mut().run_command("export.text");
+    assert!(h.state().toast.as_ref().is_none_or(|t| t.0 != "Open a document first"));
+    support::wait_until(&mut h, "picked document and chosen tool", |app| app.active.is_some() && matches!(app.dialog, Some(Dialog::Export(_))));
     assert!(h.state().active.is_some(), "the picked file is open");
-    assert!(export_open(&h), "and the tool runs on it");
+    assert!(matches!(h.state().dialog, Some(Dialog::Export(_))), "and the tool runs on it: {:?}", h.state().dialog);
     let (_, id) = h.state().active_ids().unwrap();
     let doc = h.state().session.get(id).unwrap();
     assert_eq!(doc.name, "picked.pdf");
     assert_eq!(doc.bytes.as_slice(), fixture(2).as_slice());
     // Cancelled: nothing opens and nothing runs.
-    let mut h = harness_picking(None, |_| {});
-    run_command(&mut h, "export.text");
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.pick_override = Some(Vec::new());
+        app
+    });
+    h.run_steps(2);
+    h.state_mut().run_command("export.text");
     h.run_steps(3);
-    assert!(h.state().active.is_none() && !export_open(&h));
+    assert!(h.state().active.is_none() && h.state().dialog.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -320,135 +277,125 @@ fn a_tool_chosen_with_an_already_open_file_focuses_its_tab_and_still_runs() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("picked.pdf");
     std::fs::write(&path, fixture(2)).unwrap();
-    let opened = path.to_string_lossy().into_owned();
-    // The file is already open, but the Home tab is showing (no active document).
-    let mut h = harness_picking(Some(&path), move |app| {
-        app.open_path(&opened);
+    let pick = path.to_string_lossy().into_owned();
+    let picked = pick.clone();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        // The file is already open, but the Home tab is showing (no active document).
+        app.open_path(&picked);
         app.active = None;
+        app.pick_override = Some(vec![pick]);
+        app
     });
-    run_command(&mut h, "export.text");
+    h.run_steps(2);
+    h.state_mut().run_command("export.text");
     h.run_steps(3);
     let app = h.state();
     assert_eq!(app.views.len(), 1, "the existing tab is reused, not duplicated");
     assert_eq!(app.active, Some(0), "the pick focused the tab it already opened");
-    assert!(export_open(&h), "the tool still runs on it");
+    assert!(matches!(app.dialog, Some(Dialog::Export(_))), "the tool still runs on it: {:?}", app.dialog);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// One row of the chord table: what the user does and what the app must do, on a harness with
-/// three pages open.
-type ChordRow = (&'static str, fn(&mut Harness<'static, PdfCraftApp>, &ControlClient));
-
-/// The app's platform split of chords (the runtime fires catalog chords; these are the ones whose
-/// meaning differs by platform or that leave a state the next frame could undo).
-const CHORDS: &[ChordRow] = &[
-    ("Ctrl+M opens the comments panel and keeps it open (Windows)", ctrl_m_opens_comments_on_windows),
-    ("Ctrl+M opens the comments panel and keeps it open (Linux)", ctrl_m_opens_comments_on_linux),
-    ("Cmd+M is left to the OS for minimize (macOS)", mac_cmd_m_is_left_to_the_os),
-    ("Cmd+W closes the clean document tab (macOS)", mac_cmd_w_closes_the_tab),
-    ("Ctrl+Tab steps the tabs in order and wraps", ctrl_tab_steps_and_wraps),
-    ("Escape leaves full screen", escape_leaves_full_screen),
-];
+#[test]
+fn shortcuts_run_registered_commands() {
+    let mut h = harness();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::D);
+    h.run_steps(2);
+    assert!(matches!(h.state().dialog, Some(Dialog::Properties(_))));
+    h.state_mut().dialog = None;
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    h.run_steps(2);
+    assert!(h.state().palette_open);
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::CTRL, Key::H);
+    h.run_steps(2);
+    assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Read);
+}
 
 #[test]
-fn platform_split_chords_fire_their_commands() {
-    for (name, row) in CHORDS {
-        let (mut h, c) = harness_controlled();
-        eprintln!("chord row: {name}");
-        row(&mut h, &c);
-    }
-}
-
-fn ctrl_m_opens_comments_on_windows(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient) {
-    ctrl_m_opens_comments(h, c, OperatingSystem::Windows);
-}
-
-fn ctrl_m_opens_comments_on_linux(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient) {
-    ctrl_m_opens_comments(h, c, OperatingSystem::Nix);
-}
-
-fn ctrl_m_opens_comments(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, os: OperatingSystem) {
-    h.ctx.set_os(os);
-    h.run_steps(2);
-    assert!(!comments_panel_open(h, c), "{os:?}: starts without the comments panel");
-    // Real Windows/Linux Ctrl events set both ctrl and command; the second press must not toggle.
-    for _ in 0..2 {
-        h.key_press_modifiers(Modifiers::CTRL | Modifiers::COMMAND, Key::M);
+fn ctrl_m_opens_the_comments_panel_and_keeps_it_open() {
+    for os in [OperatingSystem::Windows, OperatingSystem::Nix] {
+        let mut h = harness();
+        // Real Windows/Linux Ctrl events set both ctrl and command.
+        h.ctx.set_os(os);
+        h.state_mut().right = None;
         h.run_steps(2);
-        assert!(comments_panel_open(h, c), "{os:?}: opens rather than toggles");
+        for _ in 0..2 {
+            h.key_press_modifiers(Modifiers::CTRL | Modifiers::COMMAND, Key::M);
+            h.run_steps(2);
+            assert_eq!(h.state().right, Some(pdfcraft_ui_egui::RightPanel::Comments), "{os:?}: opens rather than toggles");
+        }
+        h.state_mut().execute("help.shortcuts");
+        h.run_steps(3);
+        h.get_by_label("Ctrl+M");
     }
 }
 
-fn mac_cmd_m_is_left_to_the_os(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient) {
+#[test]
+fn mac_command_m_stays_available_for_minimize() {
+    let mut h = harness();
     h.ctx.set_os(OperatingSystem::Mac);
+    h.state_mut().right = None;
     h.run_steps(2);
     let command_m = Modifiers { mac_cmd: true, command: true, ..Modifiers::NONE };
     h.input_mut().events.push(egui::Event::Key { key: Key::M, physical_key: None, pressed: true, repeat: false, modifiers: command_m });
     h.step();
-    let chord = craft::menu::Chord::new(craft::keymap::Mods { cmd: true, ..Default::default() }, craft::keymap::Key::M);
-    assert!(craft::ui::runtime::commands::holder(&h.ctx, &chord).is_none(), "Command+M must be available for Minimize");
-    h.run_steps(2);
-    assert!(!comments_panel_open(h, c), "no app command ran");
-}
+    let available = h.ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::M, pressed: true, .. })));
+    assert_eq!((h.state().right, available), (None, true), "Comments must leave Command+M unconsumed for Minimize");
 
-fn mac_cmd_w_closes_the_tab(h: &mut Harness<'static, PdfCraftApp>, _c: &ControlClient) {
-    h.ctx.set_os(OperatingSystem::Mac);
-    h.run_steps(2);
-    h.key_press_modifiers(Modifiers { mac_cmd: true, command: true, ..Modifiers::NONE }, Key::W);
-    h.run_steps(2);
-    assert!(h.state().views.is_empty(), "⌘W closes the clean document tab");
-}
-
-/// Ctrl+Tab and Ctrl+Shift+Tab step through the tabs in the strip's order, wrap around at either
-/// end and include the Combine files tab after the documents (#1542). A Windows or Linux Ctrl
-/// press is both `ctrl` and `command`.
-fn ctrl_tab_steps_and_wraps(h: &mut Harness<'static, PdfCraftApp>, _c: &ControlClient) {
-    let ctx_h = h.ctx.clone();
-    h.state_mut().open_bytes(&ctx_h, "second.pdf", None, fixture(1)).unwrap();
-    let ctx_h = h.ctx.clone();
-    h.state_mut().open_bytes(&ctx_h, "third.pdf", None, fixture(1)).unwrap();
+    let bar = h.state().menu_bar(&h.ctx);
+    assert!(bar.find(&craft_menu::CommandRef::new("comment.list")).unwrap().shortcut.is_none());
+    let layout = craft_menu::mac_layout(&bar, &craft_menu::LayoutOptions::new("PdfCraft"));
+    assert!(!layout.clashes.iter().any(|clash| clash.system == "Minimize"));
+    assert!(
+        layout
+            .bar
+            .menu(craft_menu::MenuRole::Window)
+            .unwrap()
+            .children
+            .iter()
+            .any(|node| { matches!(node, craft_menu::Node::Standard { kind: craft_menu::Standard::Minimize, .. }) }),
+        "the native layout keeps AppKit's standard Minimize item"
+    );
+    h.state_mut().execute("help.shortcuts");
     h.run_steps(3);
-    let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
-    let press = |h: &mut Harness<'static, PdfCraftApp>, modifiers: Modifiers| {
-        h.key_press_modifiers(modifiers, Key::Tab);
-        h.run_steps(2);
-        h.state().active
-    };
-    assert_eq!(h.state().active, Some(2));
-    assert_eq!(press(h, ctrl), Some(0), "the last tab wraps to the first");
-    assert_eq!(press(h, ctrl), Some(1));
-    assert_eq!(press(h, ctrl | Modifiers::SHIFT), Some(0));
-    assert_eq!(press(h, ctrl | Modifiers::SHIFT), Some(2), "the first tab wraps to the last");
-    // The order is the one on screen, after the tabs are moved.
-    let ids: Vec<_> = h.state().views.iter().map(|v| v.id).collect();
-    h.state_mut().move_tab(2, 0);
-    h.run_steps(2);
-    assert_eq!(h.state().active_ids().map(|(_, id)| id), Some(ids[2]));
-    press(h, ctrl);
-    assert_eq!(h.state().active_ids().map(|(_, id)| id), Some(ids[0]));
-    // Combine files comes after the documents.
-    h.execute("page.combine");
-    h.run_steps(2);
-    assert!(h.state().combine_showing());
-    assert_eq!(press(h, ctrl), Some(0), "Combine files wraps to the first document");
-    assert_eq!(press(h, ctrl | Modifiers::SHIFT), None);
-    assert!(h.state().combine_showing(), "back from the first document is Combine files");
-    // Plain Tab still belongs to keyboard focus, not to the tabs.
-    press(h, Modifiers::NONE);
-    assert!(h.state().combine_showing());
-    for doc in h.state().session.docs() {
-        assert!(!doc.dirty, "switching tabs changes no document");
-    }
+    h.get_by_label("⌘S"); // Positive control: the macOS shortcut rows really rendered.
+    assert!(h.query_by_label("⌘M").is_none());
+    assert!(h.query_by_label("Comments panel").is_none(), "an unbound command has no shortcuts-help row");
 }
 
-fn escape_leaves_full_screen(h: &mut Harness<'static, PdfCraftApp>, _c: &ControlClient) {
-    assert!(!h.state().full_screen());
-    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+#[test]
+fn the_palette_lists_commands_with_shortcuts_and_runs_them() {
+    let mut h = harness();
+    h.state_mut().set_option("palette", "rotate pages clockwise").unwrap();
+    h.run_steps(3);
+    h.get_by_label("Rotate pages clockwise");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    let app = h.state();
+    assert!(!app.palette_open, "Enter runs the top hit and closes the palette");
+    let doc = app.session.get(app.views[0].id).unwrap();
+    assert_eq!(doc.info.pages[0].rotation, 90);
+    assert_eq!(doc.can_undo(), Some("Rotate page"));
+}
+
+#[test]
+fn palette_arrow_keys_select_results_and_enter_runs_the_selection() {
+    let mut h = harness();
+    h.state_mut().set_option("palette", "rotate pages").unwrap();
     h.run_steps(2);
-    assert!(h.state().full_screen(), "⌘L / Ctrl+L enters full screen");
-    h.key_press(Key::Escape);
+    h.get_by_label("Rotate pages clockwise");
+    h.get_by_label("Rotate pages counterclockwise");
+    h.key_press(Key::ArrowDown);
     h.run_steps(2);
-    assert!(!h.state().full_screen(), "Escape leaves full screen");
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    let app = h.state();
+    assert!(!app.palette_open);
+    assert_eq!(app.session.get(app.views[0].id).unwrap().info.pages[0].rotation, 270);
 }
 
 /// Check that choosing Edit ▸ Pages ▸ Delete pages in the menu bar reduces the page count once.
@@ -458,7 +405,11 @@ fn the_pages_menu_comes_from_the_registry() {
     support::open_menu(&mut h, "Edit");
     support::menu_row(&h, "Pages").hover();
     h.run_steps(3);
-    support::menu_row(&h, "Delete pages").click();
+    // Destructive actions follow the page workflow groups; scroll the last item into view.
+    h.get_by_label_contains("Delete pages").scroll_to_me();
+    h.run_steps(4);
+    assert!(h.ctx.content_rect().contains_rect(h.get_by_label_contains("Delete pages").rect()));
+    h.get_by_label_contains("Delete pages").click();
     h.run_steps(3);
     let app = h.state();
     assert_eq!(app.session.get(app.views[0].id).unwrap().info.pages.len(), 2);
@@ -475,11 +426,10 @@ fn the_open_recent_menu_lists_files_and_opens_one() {
     let path = path.to_string_lossy().into_owned();
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe({
         let path = path.clone();
-        move |cc| {
-            crate::support::install_runtime(&cc.egui_ctx);
-            let mut app = new_app();
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
-            app.open_bytes(&egui::Context::default(), "doc.pdf", None, fixture(3)).unwrap();
+        move |_cc| {
+            let mut app = PdfCraftApp::new();
+            app.set_option("language", "en").unwrap();
+            app.open_bytes("doc.pdf", None, fixture(3)).unwrap();
             app.recent.push(pdfcraft_ui_egui::RecentFile { name: "recent.pdf".into(), path, pages: 2, size: 0 });
             app
         }
@@ -499,33 +449,77 @@ fn the_open_recent_menu_lists_files_and_opens_one() {
     assert_eq!(app.session.get(original).unwrap().bytes.as_slice(), fixture(3).as_slice());
 }
 
+/// Check that Open Recent is disabled while no file has been opened.
+#[test]
+fn the_open_recent_menu_is_disabled_while_the_list_is_empty() {
+    let mut h = harness();
+    support::open_menu(&mut h, "File");
+    assert!(
+        h.query_by(|n| n.label().as_deref() == Some("Open Recent") && n.is_disabled()).is_some(),
+        "Open Recent is disabled while no file has been opened"
+    );
+}
+
 fn recent_file(name: &str) -> pdfcraft_ui_egui::RecentFile {
     pdfcraft_ui_egui::RecentFile { name: name.into(), path: format!("/nowhere/{name}"), pages: 1, size: 0 }
 }
 
-/// Firing Clear Recent Files empties the list, saves the empty list, and says so when there was
-/// nothing to clear.
+/// Check that Clear Recent Files empties the list and disables Open Recent.
+#[test]
+fn clear_recent_files_at_the_foot_of_open_recent_empties_the_list() {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.open_bytes("doc.pdf", None, fixture(3)).unwrap();
+        app.recent.extend([recent_file("first.pdf"), recent_file("second.pdf")]);
+        app
+    });
+    h.run_steps(4);
+    support::open_menu(&mut h, "File");
+    support::menu_row(&h, "Open Recent").hover();
+    h.run_steps(3);
+    support::menu_row(&h, "Clear Recent Files").click();
+    h.run_steps(3);
+    assert!(h.state().recent.is_empty(), "the list is empty");
+    support::open_menu(&mut h, "File");
+    assert!(h.query_by(|n| n.label().as_deref() == Some("Open Recent") && n.is_disabled()).is_some(), "and Open Recent is disabled");
+}
+
 #[test]
 fn clear_recent_files_runs_from_the_palette_and_is_saved() {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| {
-        crate::support::install_runtime(&cc.egui_ctx);
-        {
-            let mut app = new_app();
-            app.set_option(&egui::Context::default(), "language", "en").unwrap();
-            app.recent.extend([recent_file("first.pdf"), recent_file("second.pdf")]);
-            app
-        }
-    });
-    h.run_steps(3);
-    assert!(h.execute("file.clear_recent"));
-    assert!(h.state().recent.is_empty());
-    let mut restarted = new_app();
+    let mut app = PdfCraftApp::new();
+    app.recent.extend([recent_file("first.pdf"), recent_file("second.pdf")]);
+    assert!(app.execute("file.clear_recent"));
+    assert!(app.recent.is_empty());
+    let mut restarted = PdfCraftApp::new();
     restarted.recent.push(recent_file("stale.pdf"));
-    restarted.apply_settings(&h.state().settings_snapshot());
+    restarted.restore(&app.persist());
     assert!(restarted.recent.is_empty(), "the empty list is what's saved");
-    h.execute("file.clear_recent");
+    app.execute("file.clear_recent");
+    assert!(app.toast.as_ref().is_some_and(|(m, _)| m.contains("No recent files")), "nothing to clear is said, not silent");
+}
+
+#[test]
+fn the_shortcuts_dialog_lists_the_real_bindings() {
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Nix);
+    h.state_mut().execute("help.shortcuts");
     h.run_steps(3);
-    assert!(support::shown_notice(&h).is_some_and(|m| m.contains("No recent files")), "nothing to clear is said, not silent");
+    h.get_by_label("Ctrl+Shift+S");
+    h.get_by_label("Save as");
+    // The keys the document view handles itself are written for the platform too, and Fit
+    // visible (a registered command) is listed once.
+    h.get_by_label("Ctrl+1");
+    h.get_by_label("Ctrl+3");
+    h.get_by_label("Ctrl+G / Ctrl+Shift+G");
+    h.get_by_label("← / →, Ctrl+← / Ctrl+→");
+    h.get_by_label("Zoom in / out (also pinch or Ctrl-scroll)");
+    assert_eq!(h.query_all_by_label_contains("⌘").count(), 0, "no ⌘ outside macOS");
+    h.ctx.set_os(OperatingSystem::Mac);
+    h.run_steps(2);
+    h.get_by_label("⇧⌘S");
+    h.get_by_label("⌘1");
+    h.get_by_label("Zoom in / out (also pinch or ⌘-scroll)");
 }
 
 #[test]
@@ -535,40 +529,106 @@ fn localized_shortcuts_update_immediately_and_keep_command_ids_and_key_bindings(
     }
     let mut h = harness();
     h.ctx.set_os(OperatingSystem::Windows);
-    h.set_option("language", "de").unwrap();
-    h.run_steps(2);
-    h.key_press_modifiers(Modifiers::CTRL | Modifiers::COMMAND, Key::K);
+    h.state_mut().set_option("language", "de").unwrap();
+    h.state_mut().execute("help.shortcuts");
     h.run_steps(3);
-    assert!(palette_open(&h), "the localized Strg+K display still binds Ctrl+K");
-}
-
-/// Searching by the stable command id works in a translated interface: the id is typed into the open palette
-/// and Enter runs the match. The port's palette does not take a typed query yet (the `palette` option only opens it).
-#[ignore = "known gap of the egui-to-craft port: see docs/port-known-gaps.md"]
-#[test]
-fn palette_search_by_command_id_runs_the_command_in_a_translated_interface() {
-    if crate::support::skip_without_catalogs("palette_search_by_command_id_runs_the_command_in_a_translated_interface") {
-        return;
-    }
-    let mut h = harness();
+    h.get_by_label("Strg+Umschalt+S");
+    h.state_mut().set_option("language", "en").unwrap();
+    h.run_steps(2);
+    h.get_by_label("Ctrl+Shift+S");
+    h.state_mut().set_option("language", "de").unwrap();
+    h.ctx.set_os(OperatingSystem::Mac);
+    h.run_steps(2);
+    h.get_by_label("⇧⌘S");
+    h.key_press(Key::Escape);
+    h.run_steps(2);
     h.ctx.set_os(OperatingSystem::Windows);
-    h.set_option("language", "de").unwrap();
-    h.run_steps(2);
     h.key_press_modifiers(Modifiers::CTRL | Modifiers::COMMAND, Key::K);
     h.run_steps(3);
-    assert!(palette_open(&h));
-    h.event(egui::Event::Text("view.read_mode".into()));
+    assert!(h.state().palette_open, "the localized Strg+K display still binds Ctrl+K");
+    // Searching by the stable command id still works in a translated interface.
+    h.state_mut().set_option("palette", "view.read_mode").unwrap();
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(3);
     assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Read);
-    assert!(!palette_open(&h));
+    assert!(!h.state().palette_open);
     let doc = h.state().session.get(h.state().views[0].id).unwrap();
     assert!(!doc.dirty);
 }
 
+/// View ▸ Zoom open in the menu bar, with egui told the app runs on `os`.
+fn view_menu(os: OperatingSystem) -> Harness<'static, PdfCraftApp> {
+    let mut h = harness();
+    h.ctx.set_os(os);
+    h.run_steps(2);
+    support::open_menu(&mut h, "View");
+    support::menu_row(&h, "Zoom").hover();
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn view_menu_and_tooltips_write_shortcuts_for_the_platform() {
+    // On Linux, View ▸ Zoom and Page navigation showed ⌘1, ⌘[ … (hard-coded) while the
+    // registered items under them showed Ctrl+K; tooltips showed ⌘ too.
+    // The menu bar writes its shortcuts for the build's platform (craft-menu tests that).
+    let h = view_menu(OperatingSystem::Nix);
+    h.get_by_label("Zoom in (Ctrl++)");
+    h.get_by_label("Print (Ctrl+P)");
+    assert_eq!(h.query_all_by_label_contains("⌘").count(), 0, "no ⌘ outside macOS");
+    assert_eq!(h.query_all_by_label_contains("Fit visible").count(), 1, "View lists Fit visible once");
+
+    let h = view_menu(OperatingSystem::Mac);
+    h.get_by_label("Rotate view clockwise (⇧⌘+)");
+    assert_eq!(h.query_all_by_label_contains("Ctrl+").count(), 0, "no Ctrl+ on macOS");
+}
+
+#[test]
+fn the_top_bar_save_button_names_its_shortcut_not_a_milestone() {
+    // #962: on Windows the Save button's tooltip and accessibility name read "Save (M4)",
+    // an internal milestone tag, while Print and Document properties named their shortcuts.
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Windows);
+    h.run_steps(2);
+    h.get_by_label("Save (Ctrl+S)");
+    h.get_by_label("Print (Ctrl+P)");
+    assert_eq!(h.query_all_by_label_contains("(M4)").count(), 0, "no milestone tag in the top bar");
+    assert_eq!(h.query_all_by_label_contains("⌘").count(), 0, "no ⌘ outside macOS");
+
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Mac);
+    h.run_steps(2);
+    h.get_by_label("Save (⌘S)");
+}
+
+#[test]
+fn full_screen_toggles_by_shortcut_and_command_and_escape_leaves() {
+    let mut h = harness();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    assert!(h.state().full_screen, "⌘L / Ctrl+L enters full screen");
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().full_screen, "Escape leaves full screen");
+    h.state_mut().execute("view.full_screen");
+    h.run_steps(2);
+    assert!(h.state().full_screen);
+    h.state_mut().execute("view.full_screen");
+    h.run_steps(2);
+    assert!(!h.state().full_screen, "the command toggles back");
+}
+
+#[test]
+fn the_about_dialog_shows_the_running_version() {
+    let mut h = harness();
+    h.state_mut().execute("help.about");
+    h.run_steps(3);
+    h.get_by_label_contains(&format!("Version {}", env!("CARGO_PKG_VERSION")));
+}
+
 /// Check that the quit shortcut needs exact platform modifiers and that unsaved work opens the save prompt
-/// instead of closing: the close is the window's close intent, and the prompt is answered by its button.
+/// instead of closing.
 #[test]
 fn quit_shortcut_requires_exact_modifiers_and_preserves_unsaved_work() {
     for (os, modifiers) in [
@@ -581,14 +641,13 @@ fn quit_shortcut_requires_exact_modifiers_and_preserves_unsaved_work() {
             let mut h = harness();
             h.ctx.set_os(os);
             if dirty {
-                assert!(h.execute("page.insert_blank"));
+                assert!(h.state_mut().execute("page.insert_blank"));
                 h.run_steps(2);
             }
             h.event(egui::Event::Key { key: Key::Q, physical_key: None, pressed: true, repeat: false, modifiers: modifiers | extra });
             h.step();
-            // Catalog commands run in the next frame's input hook.
-            h.step();
-            assert_eq!(close_requested(&h), should_close, "{os:?}, extra={extra:?}, dirty={dirty}");
+            let closes = h.output().viewport_output.values().any(|v| v.commands.contains(&egui::ViewportCommand::Close));
+            assert_eq!(closes, should_close, "{os:?}, extra={extra:?}, dirty={dirty}");
             if dirty {
                 // The save prompt is a modal laid out after the key pass; let that pass settle
                 // before looking it up.
@@ -597,7 +656,7 @@ fn quit_shortcut_requires_exact_modifiers_and_preserves_unsaved_work() {
                 h.run_steps(2);
                 assert_eq!(h.state().views.len(), 1);
                 assert!(h.state().session.get(h.state().views[0].id).unwrap().dirty);
-                assert!(!close_requested(&h));
+                assert!(!h.output().viewport_output.values().any(|v| v.commands.contains(&egui::ViewportCommand::Close)));
             }
         }
     }
@@ -606,21 +665,316 @@ fn quit_shortcut_requires_exact_modifiers_and_preserves_unsaved_work() {
 #[test]
 fn command_w_closes_empty_macos_window_but_not_an_empty_windows_window() {
     for (os, should_close) in [(OperatingSystem::Mac, true), (OperatingSystem::Windows, false)] {
-        let mut h = Harness::builder().with_size(egui::vec2(1000.0, 700.0)).build_eframe(|cc| {
-            crate::support::install_runtime(&cc.egui_ctx);
-            new_app()
-        });
+        let mut h = Harness::builder().with_size(egui::vec2(1000.0, 700.0)).build_eframe(|_cc| PdfCraftApp::new());
         h.ctx.set_os(os);
         h.run_steps(4);
         assert!(h.state().views.is_empty());
-        let modifiers = if os == OperatingSystem::Mac {
-            Modifiers { mac_cmd: true, command: true, ..Modifiers::NONE }
-        } else {
-            Modifiers { ctrl: true, command: true, ..Modifiers::NONE }
-        };
-        h.event(egui::Event::Key { key: Key::W, physical_key: None, pressed: true, repeat: false, modifiers });
+        h.event(egui::Event::Key { key: Key::W, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
         h.step();
-        h.step();
-        assert_eq!(close_requested(&h), should_close, "{os:?}: only an empty macOS window should close");
+        let closes = h.output().viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::Close)));
+        assert_eq!(closes, should_close, "{os:?}: only an empty macOS window should close");
     }
+}
+
+#[test]
+fn command_w_still_closes_the_document_tab_on_macos() {
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Mac);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::W);
+    h.run_steps(2);
+    assert!(h.state().views.is_empty(), "⌘W closes the clean document tab");
+}
+
+fn palette_ime_output_requests_interrupt(h: &Harness<'_, PdfCraftApp>, phase: &str) -> bool {
+    assert!(h.state().palette_open, "palette closed during {phase}");
+    let ime = h.output().platform_output.ime.as_ref().expect("focused palette advertises IME");
+    eprintln!("{phase}: query={:?}; should_interrupt_composition={}", h.state().palette_query, ime.should_interrupt_composition);
+    ime.should_interrupt_composition
+}
+
+fn palette_ime_output_is_uninterrupted(h: &Harness<'_, PdfCraftApp>, phase: &str) {
+    assert!(!palette_ime_output_requests_interrupt(h, phase), "palette interrupted composition during {phase}");
+}
+
+#[test]
+fn palette_ime_idle_frames_and_reopen_do_not_interrupt_composition() {
+    let mut h = harness();
+    for opening in 0..2 {
+        h.state_mut().run_command("view.palette");
+        h.run_steps(3);
+        for frame in 0..3 {
+            h.step();
+            palette_ime_output_is_uninterrupted(&h, &format!("opening {opening}, idle {frame}"));
+        }
+        h.key_press(Key::Escape);
+        h.run_steps(2);
+        assert!(!h.state().palette_open);
+    }
+}
+
+#[test]
+fn palette_ime_chinese_preedit_commit_and_cancel_remain_uninterrupted() {
+    if crate::support::skip_without_glyphs("palette_ime_chinese_preedit_commit_and_cancel_remain_uninterrupted", "en", "你") {
+        return;
+    }
+    let mut h = harness();
+    let mut interruptions = Vec::new();
+    h.state_mut().run_command("view.palette");
+    h.run_steps(3);
+    for preedit in ["ni", "nih"] {
+        h.event(egui::Event::Ime(egui::ImeEvent::Preedit { text: preedit.into(), active_range_chars: Some(0..preedit.chars().count()) }));
+        h.step();
+        interruptions.push(palette_ime_output_requests_interrupt(&h, preedit));
+        h.step();
+        interruptions.push(palette_ime_output_requests_interrupt(&h, "preedit idle"));
+    }
+    h.event(egui::Event::Ime(egui::ImeEvent::Commit("你".into())));
+    h.step();
+    assert_eq!(h.state().palette_query, "你");
+    interruptions.push(palette_ime_output_requests_interrupt(&h, "Chinese commit"));
+    h.run_steps(2);
+    assert_eq!(h.state().palette_query, "你");
+    interruptions.push(palette_ime_output_requests_interrupt(&h, "committed idle"));
+    h.event(egui::Event::Ime(egui::ImeEvent::Preedit { text: "hao".into(), active_range_chars: Some(0..3) }));
+    h.step();
+    interruptions.push(palette_ime_output_requests_interrupt(&h, "second preedit"));
+    h.event(egui::Event::Ime(egui::ImeEvent::Preedit { text: String::new(), active_range_chars: None }));
+    h.step();
+    assert_eq!(h.state().palette_query, "你");
+    interruptions.push(palette_ime_output_requests_interrupt(&h, "cancel preedit"));
+    assert!(interruptions.iter().all(|interrupt| !interrupt), "composition interrupted: {interruptions:?}");
+}
+
+#[test]
+fn palette_ime_outside_click_closes_without_running_a_command() {
+    let mut h = harness();
+    h.state_mut().set_option("palette", "rotate pages clockwise").unwrap();
+    h.run_steps(3);
+    h.event(egui::Event::PointerButton {
+        pos: egui::pos2(20.0, 850.0),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+    assert!(!h.state().palette_open);
+    assert!(h.state().palette_query.is_empty());
+    assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().info.pages[0].rotation, 0);
+}
+
+/// Ctrl+Tab and Ctrl+Shift+Tab step through the tabs in the strip's order, wrap around at either
+/// end and include the Combine files tab after the documents (#1542). A Windows or Linux Ctrl
+/// press is both `ctrl` and `command`.
+#[test]
+fn ctrl_tab_steps_through_the_tabs_in_order_and_wraps_around() {
+    let mut h = harness();
+    h.state_mut().open_bytes("second.pdf", None, fixture(1)).unwrap();
+    h.state_mut().open_bytes("third.pdf", None, fixture(1)).unwrap();
+    h.run_steps(3);
+    let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+    let press = |h: &mut Harness<'static, PdfCraftApp>, modifiers: Modifiers| {
+        h.key_press_modifiers(modifiers, Key::Tab);
+        h.run_steps(2);
+        h.state().active
+    };
+    assert_eq!(h.state().active, Some(2));
+    assert_eq!(press(&mut h, ctrl), Some(0), "the last tab wraps to the first");
+    assert_eq!(press(&mut h, ctrl), Some(1));
+    assert_eq!(press(&mut h, ctrl | Modifiers::SHIFT), Some(0));
+    assert_eq!(press(&mut h, ctrl | Modifiers::SHIFT), Some(2), "the first tab wraps to the last");
+    // The order is the one on screen, after the tabs are moved.
+    let ids: Vec<_> = h.state().views.iter().map(|v| v.id).collect();
+    h.state_mut().move_tab(2, 0);
+    h.run_steps(2);
+    assert_eq!(h.state().active_ids().map(|(_, id)| id), Some(ids[2]));
+    press(&mut h, ctrl);
+    assert_eq!(h.state().active_ids().map(|(_, id)| id), Some(ids[0]));
+    // Combine files comes after the documents.
+    h.state_mut().execute("page.combine");
+    h.run_steps(2);
+    assert!(h.state().combine_showing());
+    assert_eq!(press(&mut h, ctrl), Some(0), "Combine files wraps to the first document");
+    assert_eq!(press(&mut h, ctrl | Modifiers::SHIFT), None);
+    assert!(h.state().combine_showing(), "back from the first document is Combine files");
+    // Plain Tab still belongs to keyboard focus, not to the tabs.
+    press(&mut h, Modifiers::NONE);
+    assert!(h.state().combine_showing());
+    for doc in h.state().session.docs() {
+        assert!(!doc.dirty, "switching tabs changes no document");
+    }
+}
+
+/// ⇧⌘→ / ⇧⌘← (Ctrl+Shift+→ / ← elsewhere) open the next / previous PDF in the open document's
+/// folder, in natural order (#4267): only files ending in `.pdf` in any case, not folders, other
+/// files or hidden ones. A file already open comes to the front. At either end, and for a
+/// document with no folder, nothing opens and the user is told.
+#[test]
+fn ctrl_shift_arrows_open_the_next_and_previous_pdf_in_the_folder() {
+    let dir = std::env::temp_dir().join(format!("pdfcraft-folder-step-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("scan5.pdf")).unwrap();
+    // A plain sort puts scan10 right after scan1; the hidden file and the PDF bytes in a .txt
+    // file would be next to them in any order.
+    for name in ["scan1.pdf", "scan2.pdf", "scan3.txt", "scan10.PDF", ".scan0.pdf"] {
+        std::fs::write(dir.join(name), fixture(1)).unwrap();
+    }
+    let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let mut h = harness();
+    h.state_mut().run_inline = true;
+    h.state_mut().open_path(&path("scan1.pdf"));
+    h.run_steps(3);
+    let shown = |h: &Harness<'static, PdfCraftApp>| {
+        let app = h.state();
+        app.active_ids().and_then(|(_, id)| app.session.get(id)).and_then(|d| d.path.clone())
+    };
+    let press = |h: &mut Harness<'static, PdfCraftApp>, key: Key| {
+        h.state_mut().toast = None;
+        h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, key);
+        h.run_steps(3);
+    };
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(shown(&h), Some(path("scan2.pdf")), "scan2 comes after scan1, before scan10");
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(shown(&h), Some(path("scan10.PDF")), "the folder and the text file are skipped");
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(shown(&h), Some(path("scan10.PDF")));
+    assert_eq!(h.state().toast.as_ref().map(|t| t.0.as_str()), Some("This is the last PDF in its folder"));
+    assert_eq!(h.state().views.len(), 4, "three files and the document the harness opened");
+    press(&mut h, Key::ArrowLeft);
+    assert_eq!(shown(&h), Some(path("scan2.pdf")));
+    press(&mut h, Key::ArrowLeft);
+    assert_eq!(shown(&h), Some(path("scan1.pdf")));
+    assert_eq!(h.state().views.len(), 4, "a file already open comes to the front, not into a new tab");
+    press(&mut h, Key::ArrowLeft);
+    assert_eq!(shown(&h), Some(path("scan1.pdf")), "the hidden file is not opened");
+    assert_eq!(h.state().toast.as_ref().map(|t| t.0.as_str()), Some("This is the first PDF in its folder"));
+    // The harness's document was never saved to a folder.
+    h.state_mut().active = Some(0);
+    h.run_steps(3);
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(h.state().views.len(), 4);
+    assert_eq!(h.state().toast.as_ref().map(|t| t.0.as_str()), Some("This document isn't in a folder yet: save it first"));
+    // A text field keeps ⇧⌘→ for selecting.
+    h.state_mut().execute("edit.find");
+    h.run_steps(3);
+    assert!(h.ctx.text_edit_focused(), "the find field has the keyboard");
+    press(&mut h, Key::ArrowRight);
+    assert_eq!(h.state().toast, None, "typing in a text field runs no command");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The folder is read on a worker (a network drive can stall `read_dir`): the command returns
+/// without opening anything, and the file opens on a later frame.
+#[test]
+fn stepping_through_a_folder_reads_it_off_the_ui_thread() {
+    let dir = std::env::temp_dir().join(format!("pdfcraft-folder-step-worker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["a.pdf", "b.pdf"] {
+        std::fs::write(dir.join(name), fixture(1)).unwrap();
+    }
+    let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let mut h = harness();
+    h.state_mut().run_inline = true;
+    h.state_mut().open_path(&path("a.pdf"));
+    h.run_steps(3);
+    h.state_mut().run_inline = false;
+    let shown = |h: &Harness<'static, PdfCraftApp>| {
+        let app = h.state();
+        app.active_ids().and_then(|(_, id)| app.session.get(id)).and_then(|d| d.path.clone())
+    };
+    assert!(h.state_mut().execute("file.open_next_in_folder"));
+    assert!(h.state().folder_step_pending(), "the command only starts the scan; a frame takes its answer");
+    assert_eq!(shown(&h), Some(path("a.pdf")));
+    for _ in 0..200 {
+        h.run_steps(1);
+        if shown(&h) == Some(path("b.pdf")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(shown(&h), Some(path("b.pdf")), "the worker's answer opens the next file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn toolbar_undo_and_redo_follow_the_current_document_history() {
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness();
+    assert!(h.get_by_label_contains("Undo (").accesskit_node().is_disabled());
+    assert!(h.get_by_label_contains("Redo (").accesskit_node().is_disabled());
+    h.state_mut().apply_edit(pdfcraft_engine::Edit::RotatePages { pages: vec![0], degrees: 90 });
+    h.run_steps(4);
+    h.get_by_label_contains("Undo (").click();
+    h.run_steps(4);
+    let id = h.state().views[0].id;
+    assert!(h.state().session.get(id).unwrap().can_undo().is_none());
+    assert!(h.state().session.get(id).unwrap().can_redo().is_some());
+    h.get_by_label_contains("Redo (").click();
+    h.run_steps(4);
+    assert!(h.state().session.get(id).unwrap().can_undo().is_some());
+    h.get_by_label("Home").click();
+    h.run_steps(4);
+    assert!(h.get_by_label_contains("Undo (").accesskit_node().is_disabled());
+}
+
+#[test]
+fn toolbar_search_and_actions_fit_narrow_english_and_german_windows() {
+    for width in [640.0, 820.0, 1200.0] {
+        for language in ["en", "de"] {
+            let mut h = Harness::builder().with_size(egui::vec2(width, 800.0)).build_eframe(move |_| {
+                let mut app = PdfCraftApp::new();
+                app.set_option("language", language).unwrap();
+                app.open_bytes("toolbar.pdf", None, fixture(1)).unwrap();
+                app
+            });
+            h.run_steps(5);
+            let undo = if language == "de" { "Rückgängig (" } else { "Undo (" };
+            let action = h.get_by_label_contains(undo).rect();
+            let end_tab = h.get_by_label(if language == "de" { "E-Signatur" } else { "E-Sign" }).rect();
+            assert!(action.left() > end_tab.right(), "{width} {language}: {action:?} overlaps {end_tab:?}");
+            assert!(action.right() <= width);
+            if let Some(search) = h.query_by_label(if language == "de" { "Werkzeuge und Befehle suchen" } else { "Find tools and commands" }) {
+                let rect = search.rect();
+                assert!(rect.left() >= end_tab.right() && rect.right() <= action.left(), "{width} {language}: {rect:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn audit_space_command_opens_the_read_only_audit() {
+    let mut h = harness();
+    let id = h.state().views[0].id;
+    let generation = h.state().session.get(id).unwrap().edit_generation();
+    assert!(h.state_mut().execute("optimize.audit"));
+    h.run_steps(3);
+    assert_eq!(h.state().dialog, Some(Dialog::Properties(pdfcraft_ui_egui::PropsTab::SpaceAudit)));
+    assert!(!h.state().space_audit.is_empty());
+    assert_eq!(h.state().session.get(id).unwrap().edit_generation(), generation);
+    h.get_by_label("Space Audit");
+}
+
+#[test]
+fn markdown_export_is_available_in_the_picker_and_writes_reviewable_text() {
+    let _gpu = crate::gpu();
+    let mut h = harness();
+    assert!(h.state_mut().execute("export.choose"));
+    h.run_steps(3);
+    h.get_by_label("Markdown (.md)");
+    if let Ok(dir) = std::env::var("PDFCRAFT_SHOTS") {
+        h.render().unwrap().save(format!("{dir}/markdown-export.png")).unwrap();
+    }
+    h.state_mut().dialog = None;
+    let dir = std::env::temp_dir().join(format!("lion-markdown-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("export.md");
+    h.state_mut().save_override = Some(path.to_string_lossy().into_owned());
+    assert!(h.state_mut().execute("export.markdown"));
+    h.run_steps(3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("Page 1") && text.contains("Page 3") && text.matches("\n---\n").count() == 2, "{text}");
+    assert!(!h.state().session.get(h.state().views[0].id).unwrap().dirty);
+    std::fs::remove_dir_all(dir).unwrap();
 }

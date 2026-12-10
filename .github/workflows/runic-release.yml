@@ -1,0 +1,246 @@
+name: Runic Windows release
+
+on:
+  push:
+    tags: ['fork-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runic-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.repository == 'gh0sted5456-us/pdfcraft'
+    runs-on: windows-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    env:
+      CARGO_HOME: ${{ github.workspace }}/../.build/cargo-home
+      RUSTUP_HOME: ${{ github.workspace }}/../.build/rustup
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../.build/target
+      CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/../.build/intermediate
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
+      PDFCRAFT_REQUIRE_WINRES: '1'
+      CRAFT_FONTS_DIR: ${{ github.workspace }}/../craft-fonts
+      CRAFT_FONTS_REQUIRED: '1'
+      CRAFT_I18N_DIR: ${{ github.workspace }}/../craft-i18n
+      CRAFT_I18N_REQUIRED: '1'
+      DIST: ${{ github.workspace }}/../.build/dist
+      TEMP: ${{ github.workspace }}/../.build/tmp
+      TMP: ${{ github.workspace }}/../.build/tmp
+      APPDATA: ${{ github.workspace }}/../.build/profile/roaming
+      LOCALAPPDATA: ${{ github.workspace }}/../.build/profile/local
+      DOTNET_CLI_HOME: ${{ github.workspace }}/../.build/dotnet
+      DOTNET_ROLL_FORWARD: Major
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      NUGET_PACKAGES: ${{ github.workspace }}/../.build/nuget/packages
+      NUGET_HTTP_CACHE_PATH: ${{ github.workspace }}/../.build/nuget/http
+      NUGET_SCRATCH: ${{ github.workspace }}/../.build/nuget/tmp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate release source and route outputs
+        id: paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_NAME -cnotmatch '^fork-v([0-9]+\.[0-9]+\.[0-9]+)$') { throw 'Invalid Runic release tag' }
+          $version = $Matches[1]
+          $manifest = Get-Content Cargo.toml -Raw
+          $match = [regex]::Match($manifest, '(?s)\[workspace\.package\].*?version\s*=\s*"([^"]+)"')
+          if (-not $match.Success -or $match.Groups[1].Value -cne $version) { throw 'Tag and source version differ' }
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Checkout is not the tagged source' }
+          if (-not (Test-Path "docs/releases/$version.md")) { throw 'Release notes are missing' }
+          foreach ($path in @($env:GITHUB_WORKSPACE,$env:CARGO_HOME,$env:RUSTUP_HOME,$env:CARGO_TARGET_DIR,$env:CARGO_BUILD_BUILD_DIR,$env:DIST,$env:TEMP,$env:APPDATA,$env:LOCALAPPDATA,$env:DOTNET_CLI_HOME,$env:NUGET_PACKAGES,$env:NUGET_HTTP_CACHE_PATH,$env:NUGET_SCRATCH)) {
+            if ([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($path)) -notin @('D:\','F:\')) { throw "Output must stay on D:/F: $path" }
+            New-Item -ItemType Directory -Force -Path $path | Out-Null
+          }
+          "dist=$([IO.Path]::GetFullPath($env:DIST))" | Add-Content $env:GITHUB_OUTPUT
+          "PDFCRAFT_VERSION=$version" | Add-Content $env:GITHUB_ENV
+          "PDFCRAFT_BUILD_SHA=$env:GITHUB_SHA" | Add-Content $env:GITHUB_ENV
+      - name: Install pinned tools and owned inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup toolchain install 1.98.1 --profile minimal --component clippy --component rustfmt
+          if ($LASTEXITCODE) { throw 'Rust installation failed' }
+          rustup default 1.98.1
+          if ($LASTEXITCODE) { throw 'Rust selection failed' }
+          $i18n = (Get-Content craft-i18n.rev -Raw).Trim()
+          if ($i18n -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid translation pin' }
+          foreach ($ownedInput in @(@('craft-fonts',$env:CRAFT_FONTS_DIR,'b076417b5880bd4154bd22f00695b1d28c6bea83'),@('craft-i18n',$env:CRAFT_I18N_DIR,$i18n))) {
+            git init $ownedInput[1]
+            if ($LASTEXITCODE) { throw 'Input repository initialization failed' }
+            git -C $ownedInput[1] remote add origin "https://github.com/storytold/$($ownedInput[0]).git"
+            if ($LASTEXITCODE) { throw 'Input remote failed' }
+            git -C $ownedInput[1] fetch --depth 1 origin $ownedInput[2]
+            if ($LASTEXITCODE) { throw 'Pinned input fetch failed' }
+            git -C $ownedInput[1] checkout --detach FETCH_HEAD
+            if ($LASTEXITCODE -or (git -C $ownedInput[1] rev-parse HEAD) -cne $ownedInput[2]) { throw 'Pinned input checkout mismatch' }
+          }
+          $wix = Join-Path $env:GITHUB_WORKSPACE '../.build/tools/wix'
+          dotnet tool install wix --version 5.0.2 --tool-path $wix
+          if ($LASTEXITCODE) { throw 'WiX installation failed' }
+          $wix | Add-Content $env:GITHUB_PATH
+          cargo fetch --locked
+          if ($LASTEXITCODE) { throw 'Locked dependency fetch failed' }
+      - name: Release quality gates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./packaging/windows/ci-file-owner.ps1
+          ./packaging/windows/test-runic-tag.ps1
+          ./packaging/windows/test-project-inputs.ps1
+          cargo fmt --all --check
+          if ($LASTEXITCODE) { throw 'Formatting failed' }
+          foreach ($gate in @('assets','layers','parity')) {
+            cargo xtask $gate
+            if ($LASTEXITCODE) { throw "$gate failed" }
+          }
+          cargo clippy --release --locked --target x86_64-pc-windows-msvc -p pdfcraft -p pdfcraft-ui-egui -p pdfcraft-engine -p pdfcraft-platform -p pdfcraft-cli -p pdfcraft-automation -p pdfcraft-forms -p pdfcraft-redact -p pdfcraft-organize -p pdfcraft-xfa -p pdfcraft-edit -p pdfcraft-render --all-targets -- -D warnings
+          if ($LASTEXITCODE) { throw 'Strict Clippy failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-platform
+          if ($LASTEXITCODE) { throw 'Windows platform regressions failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft --bin pdfcraft
+          if ($LASTEXITCODE) { throw 'Desktop updater regressions failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-forms -p pdfcraft-redact -p pdfcraft-organize -p pdfcraft-xfa -p pdfcraft-edit -p pdfcraft-engine -p pdfcraft-automation -p pdfcraft-ui-egui -p pdfcraft-render --lib
+          if ($LASTEXITCODE) { throw 'Document and workflow library regressions failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-automation --test it
+          if ($LASTEXITCODE) { throw 'Automation regressions failed' }
+          foreach ($suite in @('prepare::','compare::','commands::','updates::','print::','pickers::')) {
+            # Print integration touches shared Windows driver discovery even with mock spoolers.
+            $testArgs = if ($suite -eq 'print::') { @('--','--test-threads=1') } else { @() }
+            cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-ui-egui --test it $suite @testArgs
+            if ($LASTEXITCODE) { throw "Classic UI regressions failed: $suite" }
+          }
+          ./packaging/windows/test-ui-build-inputs.ps1 -FingerprintRoot (Join-Path $env:CARGO_BUILD_BUILD_DIR 'x86_64-pc-windows-msvc/debug/.fingerprint')
+      - name: Build and inspect Windows packages
+        shell: pwsh
+        run: |
+          ./packaging/windows/package.ps1 -Arch x64
+          if ($LASTEXITCODE) { throw 'Windows packaging failed' }
+          $msi = Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64.msi"
+          Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$env:PDFCRAFT_VERSION-windows-x64.msi") -Destination $msi
+          ./packaging/windows/package-setup.ps1 -MainInstaller $msi -Online
+          $env:PDFCRAFT_SETUP_MSI = $msi
+          cargo clippy --release --locked --target x86_64-pc-windows-msvc -p pdfcraft-printer --bin pdfcraft-printer-setup --features desktop-only -- -D warnings
+          if ($LASTEXITCODE) { throw 'MSI update bootstrapper Clippy failed' }
+          cargo test --locked --target x86_64-pc-windows-msvc -p pdfcraft-printer --bin pdfcraft-printer-setup --features desktop-only
+          if ($LASTEXITCODE) { throw 'MSI update bootstrapper regressions failed' }
+          Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$env:PDFCRAFT_VERSION-with-printer-x64.exe") -Destination (Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64-setup.exe")
+          $setup = Join-Path $env:DIST "Runic-$env:PDFCRAFT_VERSION-windows-x64-setup.exe"
+          $identity = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
+          if ($identity.ProductName -cne 'Runic' -or $identity.FileVersion -cne $env:PDFCRAFT_VERSION) { throw 'Incorrect setup product identity/version' }
+      - name: Verify extracted package and native PDF round trip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:PDFCRAFT_VERSION
+          $zip = Join-Path $env:DIST "pdfcraft-$version-windows-x64-portable.zip"
+          $extract = Join-Path $env:TEMP 'runic-extracted'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$extract)
+          $runtime = Join-Path $extract "Runic-$version-windows-x64-portable"
+          $staged = Join-Path $env:CARGO_TARGET_DIR "windows-package/Runic-$version-windows-x64-portable"
+          $files = @(Get-ChildItem -LiteralPath $staged -File -Recurse)
+          if ($files.Count -ne @(Get-ChildItem -LiteralPath $runtime -File -Recurse).Count) { throw 'Portable inventory differs' }
+          foreach ($file in $files) {
+            $copy = Join-Path $runtime ([IO.Path]::GetRelativePath($staged,$file.FullName))
+            if ((Get-FileHash $file.FullName).Hash -cne (Get-FileHash $copy).Hash) { throw 'Portable file hash mismatch' }
+          }
+          foreach ($name in @('pdfcraft.exe','pdfcraft-cli.exe')) {
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $runtime $name))
+            if ($info.ProductName -cne 'Runic' -or $info.FileVersion -cne $version) { throw 'Incorrect Windows product identity/version' }
+          }
+          $smoke = Join-Path $env:TEMP 'runic-smoke'
+          New-Item -ItemType Directory -Path $smoke | Out-Null
+          $pdf = Join-Path $smoke 'original.pdf'; $rotated = Join-Path $smoke 'rotated.pdf'; $png = Join-Path $smoke 'page.png'
+          $steps = @(
+            @{tool='doc_create';args=@{from='text';name='Runic release check';text='Runic GitHub release verification.'}},
+            @{tool='doc_save';args=@{doc=1;path=$pdf}},
+            @{tool='page_rotate';args=@{doc=1;pages=@(1);degrees=90}},
+            @{tool='doc_save';args=@{doc=1;path=$rotated;full=$true}},
+            @{tool='doc_open';args=@{path=$rotated}},
+            @{tool='page_render';args=@{doc=2;page=1;dpi=72};out=$png},
+            @{tool='doc_list';args=@{}}
+          )
+          $script = Join-Path $smoke 'steps.json'
+          $steps | ConvertTo-Json -Depth 6 | Set-Content $script
+          $cli = Join-Path $runtime 'pdfcraft-cli.exe'
+          & $cli run --script $script --root $smoke --report > (Join-Path $smoke 'report.json')
+          if ($LASTEXITCODE) { throw 'Native document round trip failed' }
+          $report = Get-Content (Join-Path $smoke 'report.json') -Raw | ConvertFrom-Json
+          if (-not $report.ok -or $report.steps.Count -ne 7 -or @($report.steps | Where-Object status -ne 'ok').Count) { throw 'Incomplete native round trip report' }
+          $text = & $cli text $rotated
+          if ($LASTEXITCODE -or ($text -join "`n") -notmatch 'Runic GitHub release verification\.' -or (Get-Item $png).Length -lt 1000) { throw 'Saved/rendered PDF content failed verification' }
+          git diff --exit-code
+          if ($LASTEXITCODE) { throw 'Build changed tracked source' }
+      - name: Name artifacts and record provenance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:PDFCRAFT_VERSION
+          foreach ($suffix in @('-portable.zip')) {
+            Move-Item -LiteralPath (Join-Path $env:DIST "pdfcraft-$version-windows-x64$suffix") -Destination (Join-Path $env:DIST "Runic-$version-windows-x64$suffix")
+          }
+          [ordered]@{product='Runic';version=$version;tag=$env:GITHUB_REF_NAME;source_commit=$env:GITHUB_SHA;rust=(rustc --version);font_commit='b076417b5880bd4154bd22f00695b1d28c6bea83';translation_commit=(Get-Content craft-i18n.rev -Raw).Trim();run="https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID";unsigned=$true;native_pdf_round_trip='passed';platform='Windows x64'} | ConvertTo-Json | Set-Content (Join-Path $env:DIST 'BUILD-INFO.json')
+          $checksumFiles = @(Get-ChildItem -LiteralPath $env:DIST -File | Sort-Object Name)
+          $payloadNames = @("Runic-$version-windows-x64.msi","Runic-$version-windows-x64-portable.zip","Runic-$version-windows-x64-setup.exe",'BUILD-INFO.json')
+          if (Compare-Object ($checksumFiles.Name | Sort-Object) ($payloadNames | Sort-Object)) { throw 'Unexpected checksum payload' }
+          $checksumFiles | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content (Join-Path $env:DIST 'SHA256SUMS.txt') -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Runic-Windows-x64
+          path: ${{ steps.paths.outputs.dist }}/*
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: true
+      - name: Publish verified Runic release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'gh0sted5456-us/pdfcraft') { throw 'Wrong release repository' }
+          $version = $env:PDFCRAFT_VERSION; $tag = $env:GITHUB_REF_NAME; $head = git rev-parse HEAD
+          if ($tag -cne "fork-v$version" -or $head -cne $env:GITHUB_SHA) { throw 'Release source mismatch' }
+          function Assert-Tag {
+            $refs = @(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")
+            if ($LASTEXITCODE -or -not $refs) { throw 'Release tag is missing' }
+            $peeled = @($refs | Where-Object { $_.EndsWith('^{}') })
+            $commit = if ($peeled.Count) { ($peeled[0] -split '\s+')[0] } else { ($refs[0] -split '\s+')[0] }
+            if ($commit -cne $head) { throw 'Release tag changed' }
+          }
+          Assert-Tag
+          $files = @(Get-ChildItem -LiteralPath $env:DIST -File)
+          $expected = @("Runic-$version-windows-x64.msi","Runic-$version-windows-x64-portable.zip","Runic-$version-windows-x64-setup.exe",'BUILD-INFO.json','SHA256SUMS.txt')
+          if (Compare-Object ($files.Name | Sort-Object) ($expected | Sort-Object)) { throw 'Unexpected release file inventory' }
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --target $head --verify-tag --title "Runic $version" --notes-file "docs/releases/$version.md" --draft @($files.FullName)
+          if ($LASTEXITCODE) { throw 'Draft release upload failed' }
+          $pages = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp
+          if ($LASTEXITCODE) { throw 'Could not inspect draft releases' }
+          $drafts = @(foreach ($page in ($pages | ConvertFrom-Json)) { foreach ($entry in $page) { if ($entry.tag_name -ceq $tag -and $entry.draft -eq $true -and $entry.target_commitish -ceq $head) { $entry } } })
+          if ($drafts.Count -ne 1) { throw 'Expected one exact source-matched draft' }
+          $id = [string]$drafts[0].id
+          if ($id -cnotmatch '^[1-9][0-9]*$') { throw 'Invalid draft ID' }
+          $raw = gh api "repos/$env:GITHUB_REPOSITORY/releases/$id"
+          if ($LASTEXITCODE) { throw 'Could not inspect uploaded assets' }
+          $release = $raw | ConvertFrom-Json
+          if ($release.tag_name -cne $tag -or $release.target_commitish -cne $head -or $release.draft -ne $true -or $release.assets.Count -ne $files.Count) { throw 'Draft metadata changed' }
+          foreach ($file in $files) {
+            $asset = @($release.assets | Where-Object name -CEQ $file.Name)
+            $sha = (Get-FileHash $file.FullName).Hash.ToLowerInvariant()
+            if ($asset.Count -ne 1 -or $asset[0].digest -cne "sha256:$sha" -or $asset[0].size -ne $file.Length -or $asset[0].state -cne 'uploaded') { throw "Uploaded bytes differ: $($file.Name)" }
+          }
+          Assert-Tag
+          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true --silent
+          if ($LASTEXITCODE) { throw 'Release publishing failed' }
