@@ -32,9 +32,16 @@ function observePdf(details) {
     }
   })().catch(report);
 }
+let observerRevision = 0;
 function registerPdfObserver() {
-  api.webRequest.onHeadersReceived.removeListener(observePdf);
-  api.webRequest.onHeadersReceived.addListener(observePdf, {urls: ['http://*/*', 'https://*/*'], types: ['main_frame']}, ['responseHeaders']);
+  const revision = ++observerRevision;
+  api.permissions.getAll().then(({origins = []}) => {
+    // A later grant/revocation must win if permission reads finish out of order.
+    if (revision !== observerRevision) return;
+    api.webRequest.onHeadersReceived.removeListener(observePdf);
+    const urls = origins.filter(origin => /^https?:\/\//.test(origin));
+    if (urls.length) api.webRequest.onHeadersReceived.addListener(observePdf, {urls, types: ['main_frame']}, ['responseHeaders']);
+  }).catch(report);
 }
 registerPdfObserver();
 // Optional site access can be granted after the service worker registered its request filters.

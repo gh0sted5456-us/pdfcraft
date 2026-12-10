@@ -45,9 +45,16 @@ const server = http.createServer((request,response)=>{
     }
     const info=await open('chrome://extensions');
     const extension=await until(()=>info.evaluate('new Promise(r=>chrome.developerPrivate.getExtensionsInfo({includeDisabled:true},x=>r(x.find(v=>v.name==="Runic PDF"))))'),'Runic extension');
-    await info.evaluate(`chrome.developerPrivate.addHostPermission(${JSON.stringify(extension.id)},'http://127.0.0.1/*')`);
     const settings=await open(`chrome-extension://${extension.id}/options.html`);
     await until(()=>settings.evaluate('typeof chrome?.permissions?.request === "function"'),'permission API');
+    const workerTarget=await until(async()=>(await json('/json/list')).find(target=>target.type==='service_worker'&&target.url.startsWith(`chrome-extension://${extension.id}/`)),'extension worker');
+    const worker=new CDP(workerTarget.webSocketDebuggerUrl);pages.push(worker);
+    await worker.call('Runtime.enable');
+    await until(()=>worker.evaluate('typeof registerPdfObserver === "function"'),'observer initialized');
+    assert.equal(await worker.evaluate('api.webRequest.onHeadersReceived.hasListener(observePdf)'),false,'Fresh install must not register an ungranted host filter');
+    const errors=await info.evaluate(`new Promise(r=>chrome.developerPrivate.getExtensionsInfo({includeDisabled:true},x=>r(x.find(v=>v.id===${JSON.stringify(extension.id)}).runtimeErrors)))`);
+    assert.deepEqual((errors||[]).filter(error=>/host permissions|webRequest API/i.test(error.message)),[],'Fresh install must have no host-permission warning');
+    await info.evaluate(`chrome.developerPrivate.addHostPermission(${JSON.stringify(extension.id)},'http://127.0.0.1/*')`);
     assert.equal(await settings.evaluate('chrome.permissions.request({origins:["http://127.0.0.1/*"]})'),true);
     await settings.evaluate('chrome.storage.local.set({automatic:true})');
     const source=await open(base+'/document.pdf');
@@ -68,9 +75,14 @@ const server = http.createServer((request,response)=>{
     await attachment.evaluate('document.querySelector("form").submit()');
     await until(()=>attachment.evaluate('location.pathname==="/post"'),'POST PDF remains in browser');
     assert.equal(await attachment.evaluate('location.protocol==="chrome-extension:"'),false);
-    const result={automaticTakeover:true,remotePdfOpened:true,originalViewerBypass:true,oneShotBypass:true,attachmentDownloaded:true,postExcluded:true,siteAccess:'Only the owned localhost fixture; no normal browser profile or signing restrictions changed.'};
+    assert.equal(await settings.evaluate('chrome.permissions.remove({origins:["http://127.0.0.1/*"]})'),true);
+    await until(()=>worker.evaluate('!api.webRequest.onHeadersReceived.hasListener(observePdf)'),'observer removed after revocation');
+    const revoked=await open(base+'/revoked.pdf');
+    await until(()=>revoked.evaluate('document.readyState==="complete"'),'PDF after revocation');
+    assert.equal(await revoked.evaluate('location.protocol'), 'http:', 'Revoked site must stay with the browser');
+    const result={freshInstallNoWarning:true,automaticTakeover:true,remotePdfOpened:true,originalViewerBypass:true,oneShotBypass:true,attachmentDownloaded:true,postExcluded:true,revocationStopsObserver:true,siteAccess:'Only the owned localhost fixture; no normal browser profile or signing restrictions changed.'};
     fs.writeFileSync(path.join(output,'result.json'),JSON.stringify(result,null,2));
-    console.log('Chrome routing passed: optional grant, automatic PDF open, remote bytes, original-viewer bypass, attachment download and POST exclusion.');
+    console.log('Chrome routing passed: clean fresh install, optional grant/revocation, automatic PDF open, remote bytes, original-viewer bypass, attachment download and POST exclusion.');
   } finally {
     for(const page of pages)page.socket.close();
     if(root){await root.call('Browser.close').catch(()=>{});root.socket.close();}else child.kill();
