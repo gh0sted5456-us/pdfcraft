@@ -140,9 +140,6 @@
       <?endif ?>
       <ComponentGroupRef Id="PdfcraftFiles" />
       <ComponentGroupRef Id="PdfcraftModels" />
-      <?if $(var.HasBrowserExtensions) = 1 ?>
-      <ComponentRef Id="RunicBrowserSetup" />
-      <?endif ?>
       <?if $(var.HasPrinterPackage) = 1 ?>
       <ComponentGroupRef Id="PdfcraftPrinterFiles" />
       <?endif ?>
@@ -152,11 +149,13 @@
       <Level Value="1" Condition="INSTALLCHROMEEXTENSION = 1" />
       <ComponentGroupRef Id="RunicChromeFiles" />
       <ComponentRef Id="RunicChromePreference" />
+      <ComponentRef Id="RunicBrowserSetup" />
     </Feature>
     <Feature Id="RunicFirefoxExtension" Title="Firefox extension preview (temporary browser installation)" Level="200">
       <Level Value="1" Condition="INSTALLFIREFOXEXTENSION = 1" />
       <ComponentGroupRef Id="RunicFirefoxFiles" />
       <ComponentRef Id="RunicFirefoxPreference" />
+      <ComponentRef Id="RunicBrowserSetup" />
     </Feature>
     <?endif ?>
   </Package>
@@ -175,8 +174,7 @@
     <Component Id="RunicFirefoxPreference" Directory="INSTALLFOLDER" Guid="5345464A-1253-47DB-9365-73F112158BA2">
       <RegistryValue Root="HKLM" Key="Software\Runic\BrowserExtensions" Name="Firefox" Value="1" Type="string" KeyPath="yes" />
     </Component>
-    <Component Id="RunicBrowserSetup" Directory="BrowserExtensionsFolder" Guid="19A9B03D-15EB-4921-975D-1D360626B59E"
-        Condition="&amp;RunicChromeExtension = 3 OR &amp;RunicFirefoxExtension = 3" Transitive="yes">
+    <Component Id="RunicBrowserSetup" Directory="BrowserExtensionsFolder" Guid="19A9B03D-15EB-4921-975D-1D360626B59E">
       <File Id="RunicBrowserSetupGuide" Source="$(var.BrowserSetupGuide)" Name="setup.html" KeyPath="yes" />
       <Shortcut Id="RunicBrowserSetupShortcut" Directory="ProgramMenuFolder" Name="Runic browser extension setup"
           Target="[#RunicBrowserSetupGuide]" WorkingDirectory="BrowserExtensionsFolder" />

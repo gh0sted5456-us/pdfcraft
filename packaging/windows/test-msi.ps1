@@ -401,6 +401,24 @@ if ($ExpectedBrowserBundle) {
       }
     } finally { [void]$view.Close() }
   } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($session) }
+  # Costing only: a shared guide must be selected with either browser, before any install runs.
+  foreach ($chrome in @('','1')) {
+    foreach ($firefox in @('','1')) {
+      $session = $Installer.OpenPackage((Resolve-Path -LiteralPath $Path).Path, 1)
+      try {
+        $session.Property('ALLUSERS') = '1'
+        $session.Property('INSTALLFOLDER') = Join-Path ([IO.Path]::GetTempPath()) 'Runic-cost-only'
+        $session.Property('INSTALLCHROMEEXTENSION') = $chrome
+        $session.Property('INSTALLFIREFOXEXTENSION') = $firefox
+        foreach ($action in @('CostInitialize','FileCost','CostFinalize')) {
+          Assert-Equal ($session.DoAction($action)) 1 "$action in restricted session"
+        }
+        Assert-Equal ($session.FeatureRequestState('RunicChromeExtension') -eq 3) ($chrome -eq '1') 'Costed Chrome feature'
+        Assert-Equal ($session.FeatureRequestState('RunicFirefoxExtension') -eq 3) ($firefox -eq '1') 'Costed Firefox feature'
+        Assert-Equal ($session.EvaluateCondition('$RunicBrowserSetup = 3') -eq 1) ($chrome -eq '1' -or $firefox -eq '1') 'Costed shared setup guide'
+      } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($session) }
+    }
+  }
   Write-Output 'ok browser MSI choices: opt-in, silent properties, install/repair toggles, payloads, dialog bounds and full-UI success-only guide'
 } else {
   Assert-NoRow 'SELECT `Feature` FROM `Feature` WHERE `Feature` = ''RunicChromeExtension''' 'No browser offer without bundled assets'
