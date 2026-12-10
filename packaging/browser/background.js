@@ -17,7 +17,7 @@ api.contextMenus.onClicked.addListener(info => {
 });
 
 // shortcut: observing headers cannot replay POST/one-use responses; offer the original viewer and local-file open instead.
-api.webRequest.onHeadersReceived.addListener(details => {
+function observePdf(details) {
   if (!RunicBrowser.pdfResponse(details)) return;
   (async () => {
     const {automatic = false} = await api.storage.local.get('automatic');
@@ -31,7 +31,15 @@ api.webRequest.onHeadersReceived.addListener(details => {
       await api.tabs.update(details.tabId, {url: viewer(url)});
     }
   })().catch(report);
-}, {urls: ['http://*/*', 'https://*/*'], types: ['main_frame']}, ['responseHeaders']);
+}
+function registerPdfObserver() {
+  api.webRequest.onHeadersReceived.removeListener(observePdf);
+  api.webRequest.onHeadersReceived.addListener(observePdf, {urls: ['http://*/*', 'https://*/*'], types: ['main_frame']}, ['responseHeaders']);
+}
+registerPdfObserver();
+// Optional site access can be granted after the service worker registered its request filters.
+api.permissions.onAdded.addListener(registerPdfObserver);
+api.permissions.onRemoved.addListener(registerPdfObserver);
 
 api.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== api.runtime.id || sender.url?.split('?')[0] !== api.runtime.getURL('viewer.html') || message?.type !== 'original') return;

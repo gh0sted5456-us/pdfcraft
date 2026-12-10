@@ -45,6 +45,9 @@ Chrome for Testing binary with a fresh profile; `smoke-firefox.cjs` drives gecko
 on localhost:4447 with an isolated profile and a **temporary** addon. Neither uses a
 personal browser profile or changes real PDF defaults. Screenshots are accompanied by
 accessibility inspections. The Firefox Save As system dialog is a separate manual check.
+`smoke-routing.cjs` grants only the local fixture site's optional permission after
+startup, then checks automatic PDF opening, original-viewer bypass, attachment downloads
+and POST exclusions. It also guards re-registering request filters after site access changes.
 
 ## Try the development bundles
 
