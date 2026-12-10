@@ -10,7 +10,8 @@ param(
   # -1 (the default) skips the check when the MSI is inspected by hand.
   [int] $CraftFontLicences = -1,
   [string] $ExpectedFontNoticesDirectory,
-  [string] $ExpectedPrinterPackage
+  [string] $ExpectedPrinterPackage,
+  [string] $ExpectedBrowserBundle
 )
 $ErrorActionPreference = 'Stop'
 $Installer = New-Object -ComObject WindowsInstaller.Installer
@@ -353,6 +354,56 @@ if ($ExpectedPrinterPackage) {
   }
   $row = Read-Row 'SELECT `FileSize` FROM `File` WHERE `File` = ''PdfcraftPrinterPackage''' 1
   Assert-Equal ([long]$row[0]) (Get-Item -LiteralPath $ExpectedPrinterPackage).Length 'Bundled MSIX size'
+}
+if ($ExpectedBrowserBundle) {
+  $secure = (Read-Row 'SELECT `Value` FROM `Property` WHERE `Property` = ''SecureCustomProperties''' 1)[0] -split ';'
+  $session = $Installer.OpenPackage((Resolve-Path -LiteralPath $Path).Path, 1)
+  try {
+    foreach ($browser in @('Chrome','Firefox')) {
+      $feature = "Runic${browser}Extension"
+      $property = "INSTALL$($browser.ToUpperInvariant())EXTENSION"
+      if ($property -notin $secure) { throw "$property is not secure" }
+      Assert-Equal (Read-Row "SELECT ``Level`` FROM ``Feature`` WHERE ``Feature`` = '$feature'" 1)[0] '200' "$browser starts optional"
+      $condition = Read-Row "SELECT ``Level``, ``Condition`` FROM ``Condition`` WHERE ``Feature_`` = '$feature'" 2
+      Assert-Equal $condition[0] '1' "$browser opt-in install level"
+      foreach ($value in @('','0','1')) {
+        $session.Property($property) = $value
+        Assert-Equal ($session.EvaluateCondition($condition[1])) $(if ($value -eq '1') { 1 } else { 0 }) "$browser silent selection '$value'"
+      }
+      foreach ($dialog in @('InstallWelcome','InstallMaintenance')) {
+        $control = Read-Row "SELECT ``Type``, ``Property`` FROM ``Control`` WHERE ``Dialog_`` = '$dialog' AND ``Control`` = '${browser}Extension'" 2
+        Assert-Equal $control[0] 'CheckBox' "$browser $dialog checkbox"
+        Assert-Equal $control[1] $property "$browser $dialog choice"
+        $button = if ($dialog -eq 'InstallWelcome') { 'Install' } else { 'Repair' }
+        foreach ($value in @('','1')) {
+          $session.Property($property) = $value
+          foreach ($event in @('AddLocal','Remove')) {
+            $row = Read-Row "SELECT ``Condition`` FROM ``ControlEvent`` WHERE ``Dialog_`` = '$dialog' AND ``Control_`` = '$button' AND ``Event`` = '$event' AND ``Argument`` = '$feature'" 1
+            $wanted = ($value -eq '1') -eq ($event -eq 'AddLocal')
+            Assert-Equal ($session.EvaluateCondition($row[0])) $(if ($wanted) { 1 } else { 0 }) "$browser $dialog $event '$value'"
+          }
+        }
+      }
+      $view = $Database.OpenView("SELECT ``Component_`` FROM ``FeatureComponents`` WHERE ``Feature_`` = '$feature'")
+      try { [void]$view.Execute(); $count = 0; while ($view.Fetch()) { $count++ }; if ($count -lt 3) { throw "$browser payload is missing" } } finally { [void]$view.Close() }
+    }
+    foreach ($sequence in @('InstallExecuteSequence','InstallUISequence')) {
+      Assert-NoRow "SELECT ``Action`` FROM ``$sequence`` WHERE ``Action`` = 'OpenRunicBrowserSetup'" 'Browser setup must never launch in silent install or execute sequence'
+    }
+    $launch = Read-Row 'SELECT `Condition` FROM `ControlEvent` WHERE `Dialog_` = ''InstallComplete'' AND `Control_` = ''Finish'' AND `Event` = ''DoAction'' AND `Argument` = ''OpenRunicBrowserSetup''' 1
+    if ($launch[0] -notmatch 'NOT REMOVE' -or $launch[0] -notmatch '&RunicChromeExtension = 3' -or $launch[0] -notmatch '&RunicFirefoxExtension = 3') { throw 'Setup guide launch must follow successful selected features only' }
+    $view = $Database.OpenView('SELECT `Dialog_`, `Control`, `X`, `Y`, `Width`, `Height` FROM `Control`')
+    try {
+      [void]$view.Execute()
+      while ($row = $view.Fetch()) {
+        $bounds = Read-Row ("SELECT ``Width``, ``Height`` FROM ``Dialog`` WHERE ``Dialog`` = '" + $row.StringData(1) + "'") 2
+        if ([int]$row.StringData(3) + [int]$row.StringData(5) -gt [int]$bounds[0] -or [int]$row.StringData(4) + [int]$row.StringData(6) -gt [int]$bounds[1]) { throw "Control outside dialog: $($row.StringData(2))" }
+      }
+    } finally { [void]$view.Close() }
+  } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($session) }
+  Write-Output 'ok browser MSI choices: opt-in, silent properties, install/repair toggles, payloads, dialog bounds and full-UI success-only guide'
+} else {
+  Assert-NoRow 'SELECT `Feature` FROM `Feature` WHERE `Feature` = ''RunicChromeExtension''' 'No browser offer without bundled assets'
 }
 [void] [Runtime.InteropServices.Marshal]::FinalReleaseComObject($Database)
 [void] [Runtime.InteropServices.Marshal]::FinalReleaseComObject($Installer)

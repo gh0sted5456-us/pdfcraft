@@ -24,6 +24,7 @@ param(
   [ValidateSet('x64', 'x86', 'arm64')] [string] $Arch = 'x64',
   [switch] $SkipBuild,
   [string] $PrinterPackage = '',
+  [string] $BrowserBundle = '',
   # -SkipBuild only: the existing binaries were built without CRAFT_FONTS_DIR, so they embed no
   # craft-fonts faces. Without CRAFT_FONTS_DIR this assertion is required: package.ps1 cannot
   # otherwise know whether the binaries need the fonts' OFL notices.
@@ -159,19 +160,35 @@ if ($env:CRAFT_FONTS_DIR) {
 # ---- end font notices for the MSI --------------------------------------------------------------
 
 # ---- MSI ---------------------------------------------------------------------------------------
+$HasBrowserExtensions = 0
+if ($BrowserBundle) {
+  $BrowserBundle = Resolve-ProjectPhysicalPath $BrowserBundle
+  if ([IO.Path]::GetPathRoot($BrowserBundle) -notin @('D:\','F:\')) { throw 'Browser bundle inputs must physically reside on D: or F:.' }
+  foreach ($browser in @('chrome','firefox')) {
+    $bundle = Join-Path $BrowserBundle "runic-$browser"
+    foreach ($file in @('manifest.json','pdfcraft-web.js','pdfcraft-web_bg.wasm','pdfcraft-ocr-worker_bg.wasm','NOTICE','LICENSE-MIT','LICENSE-APACHE')) {
+      if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) { throw "Incomplete $browser extension: $file" }
+    }
+    foreach ($file in @('common.js','background.js','viewer.html','viewer.css','viewer.js','options.html','options.js')) {
+      if ((Get-FileHash -LiteralPath (Join-Path $bundle $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Root "packaging/browser/$file")).Hash) { throw "Stale $browser extension: $file" }
+    }
+  }
+  $HasBrowserExtensions = 1
+}
 $Msi = Join-Path $Dist "pdfcraft-$Version-windows-$Arch.msi"
 Invoke-Native 'wix build' {
   Invoke-ProjectWix build (Join-Path $PSScriptRoot 'pdfcraft.wxs') -arch $Arch `
     (Join-Path $PSScriptRoot 'installer-ui.wxs') `
     -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "ModelsDir=$Models" -d "IconPath=$(Join-Path $Root 'assets\app-icon\pdfcraft.ico')" `
     -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "HasPrinterPackage=$HasPrinterPackage" `
+    -d "HasBrowserExtensions=$HasBrowserExtensions" -d "BrowserBundle=$BrowserBundle" -d "BrowserSetupGuide=$(Join-Path $PSScriptRoot 'browser-setup.html')" `
     -o $Msi
 }
 # Inspect the built MSI, not just the XML, before signing/publishing it. In a child process, so
 # its Windows Installer database handle is gone before signtool opens the MSI.
 Invoke-Native 'test-msi' {
   & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'test-msi.ps1') $Msi `
-    -CraftFontLicences $HasCraftFontLicences -ExpectedFontNoticesDirectory $Docs -ExpectedPrinterPackage $PrinterPackage
+    -CraftFontLicences $HasCraftFontLicences -ExpectedFontNoticesDirectory $Docs -ExpectedPrinterPackage $PrinterPackage -ExpectedBrowserBundle $BrowserBundle
 }
 # wix writes its debug symbols (.wixpdb) next to the MSI; keep them out of the release assets.
 Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::ChangeExtension($Msi, '.wixpdb'))
