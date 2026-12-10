@@ -54,14 +54,18 @@ mod tests {
 
     #[test]
     fn setup_guide_must_be_a_file_beside_this_copy_of_runic() {
-        let folder = tempfile::tempdir().unwrap();
-        assert!(guide_in(folder.path()).is_none());
-        let guide = folder.path().join("browser-extensions/setup.html");
+        let folder = std::env::temp_dir().join(format!("runic-browser-guide-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        assert!(guide_in(&folder).is_none());
+        let guide = folder.join("browser-extensions/setup.html");
         std::fs::create_dir_all(&guide).unwrap();
-        assert!(guide_in(folder.path()).is_none());
+        assert!(guide_in(&folder).is_none());
         std::fs::remove_dir(&guide).unwrap();
         std::fs::write(&guide, "owned setup guide").unwrap();
-        assert_eq!(guide_in(folder.path()), Some(guide));
-        assert!(guide_in(&folder.path().join("another-copy")).is_none());
+        assert_eq!(guide_in(&folder).as_deref(), Some(guide.as_path()));
+        assert!(guide_in(&folder.join("another-copy")).is_none());
+        std::fs::remove_file(&guide).unwrap();
+        std::fs::remove_dir(folder.join("browser-extensions")).unwrap();
+        std::fs::remove_dir(&folder).unwrap();
     }
 }
