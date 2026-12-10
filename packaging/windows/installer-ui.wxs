@@ -2,13 +2,23 @@
 <!-- Original, text-only native MSI dialogs. No third-party UI artwork or custom-action DLLs.
      Full UI gets welcome (with the desktop-shortcut and PDF context-menu checkboxes)/progress/outcome screens; /qn and /qb stay unattended. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <?ifndef HasBrowserExtensions ?>
+  <?define HasBrowserExtensions=0 ?>
+  <?endif ?>
+  <?if $(var.HasBrowserExtensions) = 1 ?>
+  <?define WelcomeHeight=250 ?>
+  <?define WelcomeButtons=215 ?>
+  <?else ?>
+  <?define WelcomeHeight=180 ?>
+  <?define WelcomeButtons=145 ?>
+  <?endif ?>
   <Fragment>
     <UI Id="PdfcraftInstallerUI">
       <TextStyle Id="InstallerNormal" FaceName="Segoe UI" Size="9" />
       <TextStyle Id="InstallerTitle" FaceName="Segoe UI" Size="12" Bold="yes" />
       <Property Id="DefaultUIFont" Value="InstallerNormal" />
 
-      <Dialog Id="InstallWelcome" Width="370" Height="180" Title="[ProductName] Setup">
+      <Dialog Id="InstallWelcome" Width="370" Height="$(var.WelcomeHeight)" Title="[ProductName] Setup">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="25" Text="{\InstallerTitle}Install [ProductName]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="40"
             Text="Setup will install [ProductName] for all users and add it to the Start menu. Click Install to continue." />
@@ -16,28 +26,56 @@
             Property="INSTALLDESKTOPSHORTCUT" CheckBoxValue="1" Text="Create a &amp;desktop shortcut" />
         <Control Id="PdfContextMenu" Type="CheckBox" X="20" Y="123" Width="330" Height="17"
             Property="INSTALLPDFCONTEXTMENU" CheckBoxValue="1" Text="Add &quot;&amp;Edit with Runic&quot; to the right-click menu of PDF files" />
-        <Control Id="Install" Type="PushButton" X="195" Y="145" Width="75" Height="23" Default="yes" ElevationShield="yes" Text="&amp;Install">
-          <Publish Event="EndDialog" Value="Return" />
+        <?if $(var.HasBrowserExtensions) = 1 ?>
+        <Control Id="ChromeExtension" Type="CheckBox" X="20" Y="148" Width="330" Height="17"
+            Property="INSTALLCHROMEEXTENSION" CheckBoxValue="1" Text="Set up Runic in &amp;Chrome (manual preview setup)" />
+        <Control Id="FirefoxExtension" Type="CheckBox" X="20" Y="168" Width="330" Height="17"
+            Property="INSTALLFIREFOXEXTENSION" CheckBoxValue="1" Text="Set up Runic in &amp;Firefox (temporary preview setup)" />
+        <Control Id="BrowserApproval" Type="Text" X="20" Y="190" Width="330" Height="22"
+            Text="Browser confirmation is required. Firefox preview must be loaded again after closing Firefox." />
+        <?endif ?>
+        <Control Id="Install" Type="PushButton" X="195" Y="$(var.WelcomeButtons)" Width="75" Height="23" Default="yes" ElevationShield="yes" Text="&amp;Install">
+          <?if $(var.HasBrowserExtensions) = 1 ?>
+          <Publish Event="AddLocal" Value="RunicChromeExtension" Condition="INSTALLCHROMEEXTENSION = 1" Order="1" />
+          <Publish Event="Remove" Value="RunicChromeExtension" Condition="INSTALLCHROMEEXTENSION &lt;&gt; 1" Order="2" />
+          <Publish Event="AddLocal" Value="RunicFirefoxExtension" Condition="INSTALLFIREFOXEXTENSION = 1" Order="3" />
+          <Publish Event="Remove" Value="RunicFirefoxExtension" Condition="INSTALLFIREFOXEXTENSION &lt;&gt; 1" Order="4" />
+          <?endif ?>
+          <Publish Event="EndDialog" Value="Return" Order="5" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="280" Y="145" Width="70" Height="23" Cancel="yes" Text="Cancel">
+        <Control Id="Cancel" Type="PushButton" X="280" Y="$(var.WelcomeButtons)" Width="70" Height="23" Cancel="yes" Text="Cancel">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
       </Dialog>
 
-      <Dialog Id="InstallMaintenance" Width="370" Height="180" Title="[ProductName] Setup">
+      <Dialog Id="InstallMaintenance" Width="370" Height="$(var.WelcomeHeight)" Title="[ProductName] Setup">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="25" Text="{\InstallerTitle}Maintain [ProductName]" />
-        <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="70"
+        <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="45"
             Text="[ProductName] is already installed. Choose Repair to restore missing files and shortcuts, or Remove to uninstall it." />
-        <Control Id="Repair" Type="PushButton" X="110" Y="145" Width="75" Height="23" Default="yes" ElevationShield="yes" Text="&amp;Repair">
-          <Publish Property="REINSTALL" Value="ALL" Order="1" />
-          <Publish Property="REINSTALLMODE" Value="amus" Order="2" />
-          <Publish Event="EndDialog" Value="Return" Order="3" />
+        <?if $(var.HasBrowserExtensions) = 1 ?>
+        <Control Id="ChromeExtension" Type="CheckBox" X="20" Y="110" Width="330" Height="17"
+            CheckBoxPropertyRef="INSTALLCHROMEEXTENSION" Text="Set up Runic in &amp;Chrome (manual preview setup)" />
+        <Control Id="FirefoxExtension" Type="CheckBox" X="20" Y="130" Width="330" Height="17"
+            CheckBoxPropertyRef="INSTALLFIREFOXEXTENSION" Text="Set up Runic in &amp;Firefox (temporary preview setup)" />
+        <Control Id="BrowserApproval" Type="Text" X="20" Y="153" Width="330" Height="37"
+            Text="Change your browser choices, then choose Repair. Browser confirmation is required. Firefox preview ends when Firefox closes." />
+        <?endif ?>
+        <Control Id="Repair" Type="PushButton" X="110" Y="$(var.WelcomeButtons)" Width="75" Height="23" Default="yes" ElevationShield="yes" Text="&amp;Repair">
+          <?if $(var.HasBrowserExtensions) = 1 ?>
+          <Publish Event="AddLocal" Value="RunicChromeExtension" Condition="INSTALLCHROMEEXTENSION = 1" Order="1" />
+          <Publish Event="Remove" Value="RunicChromeExtension" Condition="INSTALLCHROMEEXTENSION &lt;&gt; 1" Order="2" />
+          <Publish Event="AddLocal" Value="RunicFirefoxExtension" Condition="INSTALLFIREFOXEXTENSION = 1" Order="3" />
+          <Publish Event="Remove" Value="RunicFirefoxExtension" Condition="INSTALLFIREFOXEXTENSION &lt;&gt; 1" Order="4" />
+          <?endif ?>
+          <Publish Property="REINSTALL" Value="ALL" Order="5" />
+          <Publish Property="REINSTALLMODE" Value="amus" Order="6" />
+          <Publish Event="EndDialog" Value="Return" Order="7" />
         </Control>
-        <Control Id="Remove" Type="PushButton" X="195" Y="145" Width="75" Height="23" ElevationShield="yes" Text="R&amp;emove">
+        <Control Id="Remove" Type="PushButton" X="195" Y="$(var.WelcomeButtons)" Width="75" Height="23" ElevationShield="yes" Text="R&amp;emove">
           <Publish Property="REMOVE" Value="ALL" Order="1" />
           <Publish Event="EndDialog" Value="Return" Order="2" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="280" Y="145" Width="70" Height="23" Cancel="yes" Text="Cancel">
+        <Control Id="Cancel" Type="PushButton" X="280" Y="$(var.WelcomeButtons)" Width="70" Height="23" Cancel="yes" Text="Cancel">
           <Publish Event="EndDialog" Value="Exit" />
         </Control>
       </Dialog>
@@ -69,7 +107,11 @@
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="70"
             Text="[ProductName] setup has completed successfully. Click Finish to close this window." />
         <Control Id="Finish" Type="PushButton" X="280" Y="145" Width="70" Height="23" Default="yes" Cancel="yes" Text="&amp;Finish">
-          <Publish Event="EndDialog" Value="Return" />
+          <?if $(var.HasBrowserExtensions) = 1 ?>
+          <Publish Event="DoAction" Value="OpenRunicBrowserSetup" Order="1"
+              Condition="NOT REMOVE~=&quot;ALL&quot; AND (&amp;RunicChromeExtension = 3 OR &amp;RunicFirefoxExtension = 3)" />
+          <?endif ?>
+          <Publish Event="EndDialog" Value="Return" Order="2" />
         </Control>
       </Dialog>
 
