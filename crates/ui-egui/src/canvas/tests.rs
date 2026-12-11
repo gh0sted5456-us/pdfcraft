@@ -3704,3 +3704,45 @@ fn presentation_restores_manual_zoom_without_resize_policy_overriding_it() {
     v.resize_window(vec2(900.0, 700.0), ResizeZoom::FitWidth);
     assert_eq!(v.fit, Fit::Width, "no restore resize was expected when dimensions stayed the same");
 }
+
+#[test]
+fn mobile_motion_previews_restore_full_resolution_when_settled() {
+    let info = thumbnail_info(1);
+    let mut v = DocView::new(DocId(1), &info, ViewDefaults::default());
+    v.mobile_layout = true;
+    v.continuous = true;
+    let scale = v.zoom * PT * 3.0;
+    let tag = scale_tag(scale);
+    let ctx = egui::Context::default();
+    for moving in [true, false] {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            plan_renders(
+                ui,
+                &mut v,
+                &info,
+                (vec![(0, scale, tag, None)], vec![0]),
+                &RenderPlan { visible_pages: &[0], tag, scale, sharp_held: false, pan_held: moving, hand: true },
+            );
+        });
+        output.textures_delta.clear();
+        let request = v.frame_queue.first().expect("visible page must render");
+        if moving {
+            assert!(request.scale < scale && request.preview, "motion gets a cheaper preview");
+        } else {
+            assert_eq!(request.scale, scale, "rest restores sharp device pixels");
+            assert!(!request.preview);
+        }
+    }
+    v.mobile_layout = false;
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        plan_renders(
+            ui,
+            &mut v,
+            &info,
+            (vec![(0, scale, tag, None)], vec![0]),
+            &RenderPlan { visible_pages: &[0], tag, scale, sharp_held: false, pan_held: true, hand: true },
+        );
+    });
+    output.textures_delta.clear();
+    assert_eq!(v.frame_queue[0].scale, scale, "desktop rendering is unchanged");
+}

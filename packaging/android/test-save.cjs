@@ -13,7 +13,7 @@ const Native = {
   abortSave() { staged = false; }
 };
 const canvas = {addEventListener(name, callback) { events.set(name, callback); }};
-const context = vm.createContext({Native, Uint8Array, btoa, console, window: {}, setInterval() {}, init: () => Promise.resolve(), document: {querySelectorAll() { return []; }, querySelector(selector) { if (selector === 'canvas') return canvas; if (!controls.has(selector)) controls.set(selector, {}); return controls.get(selector); }}});
+const context = vm.createContext({Native, Uint8Array, btoa, console, window: {}, setInterval(callback) { context.poll = callback; }, init: () => Promise.resolve(), document: {querySelectorAll() { return []; }, querySelector(selector) { if (selector === 'canvas') return canvas; if (!controls.has(selector)) controls.set(selector, {}); return controls.get(selector); }}});
 const source = fs.readFileSync(`${__dirname}/android.js`, 'utf8').replace(/^import init[^\n]*\n/, '');
 vm.runInContext(source, context);
 const save = () => events.get('pdfcraft:save')({detail: {name: 'edited.pdf', bytes: new Uint8Array([37,80,68,70]).buffer}});
@@ -37,3 +37,24 @@ assert.equal(dirty, true, 'completing a recovered copy must not discard a newly 
 controls.get('#retry').onclick();
 assert.equal(prepared, 3);
 console.log('Android save checks passed: cancellation/retry, multiple copies, close guard, recovery without dropping queued edits.');
+
+(async () => {
+  let inspections = 0;
+  context.window.pdfcraft = {
+    async docInspect() { inspections++; return {documents: [], quick_tool: 'hand'}; },
+    async commands() { return {commands: []}; }
+  };
+  events.get('touchstart')();
+  await context.poll();
+  assert.equal(inspections, 0, 'toolbar polling must not compete with a page gesture');
+  events.get('touchend')({touches: [{}]});
+  await context.poll();
+  assert.equal(inspections, 0, 'remaining fingers still count as a gesture');
+  events.get('touchcancel')();
+  await context.poll();
+  assert.equal(inspections, 1, 'cancelled gestures must resume control updates');
+  context.document.hidden = true;
+  await context.poll();
+  assert.equal(inspections, 1, 'background views must not poll the renderer');
+  console.log('Android gesture/background polling checks passed.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

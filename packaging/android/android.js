@@ -6,10 +6,11 @@ const pending = [];
 let editorDirty = false;
 let recovered = false;
 let refreshing = false;
+let touching = false;
 const sheet = document.querySelector('#actions');
 const say = text => { status.textContent = text; };
 async function refresh() {
-  if (refreshing || typeof window.pdfcraft?.docInspect !== 'function') return;
+  if (touching || document.hidden || refreshing || typeof window.pdfcraft?.docInspect !== 'function') return;
   refreshing = true;
   try {
     const state = await window.pdfcraft.docInspect();
@@ -22,7 +23,7 @@ async function refresh() {
     for (const button of document.querySelectorAll('[data-command]')) {
       button.disabled = !commands.find(command => command.id === button.dataset.command)?.enabled;
     }
-    const selected = {hand: 'view.hand_tool', select: 'view.hand_tool', highlight: 'comment.highlight', ink: 'comment.ink', 'fill-text': 'edit.text'}[state.quick_tool];
+    const selected = {hand: 'view.hand_tool', highlight: 'comment.highlight', ink: 'comment.ink', 'fill-text': 'edit.text'}[state.quick_tool];
     for (const button of document.querySelectorAll('nav [data-command]')) button.setAttribute('aria-pressed', String(button.dataset.command === selected));
   } catch (error) { say(`Could not refresh document controls: ${error.message}`); }
   finally { refreshing = false; }
@@ -104,5 +105,8 @@ document.querySelector('#more').onclick = () => { sheet.showModal(); document.qu
 document.querySelector('#dismiss').onclick = () => sheet.close();
 for (const button of document.querySelectorAll('[data-command]')) button.onclick = () => command(button.dataset.command);
 retry.onclick = save;
+canvas.addEventListener('touchstart', () => { touching = true; }, {passive: true});
+canvas.addEventListener('touchend', event => { touching = event.touches.length > 0; }, {passive: true});
+canvas.addEventListener('touchcancel', () => { touching = false; }, {passive: true});
 setInterval(refresh, 1000);
 init().catch(error => say(`Runic could not start: ${error.message}`));

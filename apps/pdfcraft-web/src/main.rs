@@ -24,6 +24,9 @@ fn main() {
                         app.restore(&json);
                     }
                     app.document_only = query_param("mobile").as_deref() == Some("1");
+                    if app.document_only {
+                        app.quick_tool = pdfcraft_ui_egui::QuickTool::Hand;
+                    }
                     // `?file=<url>` opens a PDF from a URL (same-origin or CORS-enabled).
                     if let Some(url) = query_param("file") {
                         let inbox = app.startup_inbox.clone();
