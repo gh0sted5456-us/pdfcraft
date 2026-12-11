@@ -36,7 +36,8 @@ function tap(element) {
     await until(() => page.evaluate('typeof window.pdfcraft?.execute === "function" && document.querySelector("#open").disabled===false'), 'mobile startup');
     assert.equal((await state()).document_only,true);
     assert.equal((await state()).quick_tool,'hand','Android starts in Read so native swipes scroll');
-    await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:2,mobile:true});
+    const deviceScaleFactor=await page.evaluate('devicePixelRatio');
+    await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor,mobile:true});
     await pause(1000);
     fs.writeFileSync(path.join(output,'home-accessibility.json'),JSON.stringify(await page.call('Accessibility.getFullAXTree'),null,2));
     fs.writeFileSync(path.join(output,'home.png'),Buffer.from((await page.call('Page.captureScreenshot',{format:'png'})).data,'base64'));
@@ -46,6 +47,10 @@ function tap(element) {
     xml = ui(); tap(node(xml,n=>n['resource-id']==='android:id/button1' && n.text==='OPEN'));
     await until(async()=>{const s=await state();return s.documents.some(d=>d.active&&d.name==='form.pdf')&&s.active;},'HTTPS PDF open');
     await until(()=>page.evaluate('document.querySelector("#tools").hidden===false'),'document tools visible');
+    await until(async()=>{
+      const width=await page.evaluate('innerWidth');
+      return Math.abs((await state()).window.width-width)<=1;
+    },'canvas follows the settled phone viewport');
     const layout = await page.evaluate(`({width:innerWidth,overflow:document.body.scrollWidth>innerWidth,buttons:[...document.querySelectorAll('header button,nav button')].filter(b=>!b.hidden).map(b=>({name:b.textContent,width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height}))})`);
     assert.equal(layout.overflow,false);
     for(const button of layout.buttons){assert.ok(button.width>=48 && button.height>=48,JSON.stringify(button));}
@@ -54,12 +59,12 @@ function tap(element) {
     assert.ok(Math.abs(opened.window.width-layout.width)<=1,'canvas width does not follow the phone viewport');
     assert.ok(opened.active.viewport[2]-opened.active.viewport[0] > layout.width*0.9,'desktop panels consume the mobile canvas');
     fs.writeFileSync(path.join(output,'layout.json'),JSON.stringify({layout,state:opened},null,2));
-    await page.call('Emulation.setDeviceMetricsOverride',{width:800,height:360,deviceScaleFactor:2,mobile:true});
+    await page.call('Emulation.setDeviceMetricsOverride',{width:800,height:360,deviceScaleFactor,mobile:true});
     await pause(1000);
     assert.equal(await page.evaluate('document.body.scrollWidth>innerWidth'),false,'landscape controls overflow');
     fs.writeFileSync(path.join(output,'landscape-accessibility.json'),JSON.stringify(await page.call('Accessibility.getFullAXTree'),null,2));
     fs.writeFileSync(path.join(output,'landscape.png'),Buffer.from((await page.call('Page.captureScreenshot',{format:'png'})).data,'base64'));
-    await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:2,mobile:true});
+    await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor,mobile:true});
     await pause(1000);
     await page.evaluate('document.querySelector("nav [data-command=\\"comment.ink\\"]").click()');
     await until(async()=>(await state()).quick_tool==='ink','Draw tool');
@@ -84,7 +89,7 @@ function tap(element) {
     const restarted=await until(async()=>{const list=await(await fetch('http://127.0.0.1:9223/json/list')).json();return list[0];},'restarted WebView');
     page=new CDP(restarted.webSocketDebuggerUrl);
     await until(()=>page.evaluate('/previous saved copy/.test(document.querySelector("#status").textContent)'),'prepared save survives process restart');
-    await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:2,mobile:true});
+    await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor,mobile:true});
     fs.writeFileSync(path.join(output,'recovered-save.txt'),await page.evaluate('document.querySelector("#status").textContent'));
     await page.evaluate('document.querySelector("#retry").click()');
     xml=ui();fs.writeFileSync(path.join(output,'save-picker.xml'),xml);

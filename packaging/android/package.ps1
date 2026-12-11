@@ -1,9 +1,11 @@
-param([Parameter(Mandatory)] [string] $WebBundle, [string] $Output = '')
+param([Parameter(Mandatory)] [string] $WebBundle, [string] $Output = '', [switch] $Debuggable)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $source 'packaging/windows/project-inputs.ps1')
 Set-ProjectBuildEnvironment $source
 $project = Get-ProjectRoot $source
+. (Join-Path $PSScriptRoot 'version.ps1')
+$version = Get-RunicAndroidVersion (Get-Content (Join-Path $source 'Cargo.toml') -Raw)
 if (-not $Output) { $Output = Join-Path $project '.build/android-preview' }
 $Output = Resolve-ProjectPhysicalPath $Output
 if ([IO.Path]::GetPathRoot($Output) -notin @('D:\','F:\')) { throw 'Android output must physically reside on D: or F:.' }
@@ -20,6 +22,7 @@ New-Item -ItemType Directory $env:ANDROID_USER_HOME -Force | Out-Null
 $env:PATH = "$jdk/bin;$env:PATH"
 foreach ($dir in @($Output,"$Output/classes","$Output/dex","$Output/res/drawable","$Output/assets")) { New-Item -ItemType Directory $dir | Out-Null }
 function Invoke-Checked([string] $Command, [object[]] $Arguments) { & $Command @Arguments; if ($LASTEXITCODE) { throw "$Command failed with $LASTEXITCODE" } }
+& (Join-Path $PSScriptRoot 'test-version.ps1')
 Invoke-Checked 'node' @((Join-Path $PSScriptRoot 'test-save.cjs'))
 foreach ($file in Get-ChildItem -LiteralPath $WebBundle -File) {
   if ($file.Extension -eq '.wasm' -or $file.Name -in @('pdfcraft-web.js','pdfcraft-ocr-worker.js','pdfcraft-ocr-worker_loader.js','viewer.css') -or $file.Name -match '^(LICENSE|NOTICE|ATTRIBUTION|OFL)') { Copy-Item -LiteralPath $file.FullName -Destination "$Output/assets" }
@@ -36,7 +39,11 @@ Invoke-Checked "$jdk/bin/java.exe" @("-Djava.io.tmpdir=$env:TEMP",'-cp',"$Output
 Invoke-Checked "$jdk/bin/jar.exe" @('--create','--file',"$Output/classes.jar",'-C',"$Output/classes",'.')
 Invoke-Checked "$jdk/bin/java.exe" @("-Djava.io.tmpdir=$env:TEMP",'-cp',"$tools/lib/d8.jar",'com.android.tools.r8.D8','--lib',$platform,'--min-api','29','--output',"$Output/dex","$Output/classes.jar")
 Invoke-Checked "$tools/aapt2.exe" @('compile','--dir',"$Output/res",'-o',"$Output/resources.zip")
-Invoke-Checked "$tools/aapt2.exe" @('link','-o',"$Output/unsigned.apk",'-I',$platform,'--manifest',(Join-Path $PSScriptRoot 'AndroidManifest.xml'),'--min-sdk-version','29','--target-sdk-version','35','--version-code','1022001','--version-name','1.0.22-preview.1',"$Output/resources.zip")
+$manifest = Join-Path $Output 'AndroidManifest.xml'
+$manifestText = Get-Content (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw
+if ($Debuggable) { $manifestText = $manifestText.Replace('android:debuggable="false"','android:debuggable="true"') }
+[IO.File]::WriteAllText($manifest, $manifestText)
+Invoke-Checked "$tools/aapt2.exe" @('link','-o',"$Output/unsigned.apk",'-I',$platform,'--manifest',$manifest,'--min-sdk-version','29','--target-sdk-version','35','--version-code',([string]$version.code),'--version-name',$version.name,"$Output/resources.zip")
 # aapt2 on Windows writes backslashes inside nested asset names; jar normalizes them for AssetManager.
 Invoke-Checked "$jdk/bin/jar.exe" @('--update','--file',"$Output/unsigned.apk",'-C',$Output,'assets','-C',"$Output/dex",'classes.dex')
 $entries = & "$jdk/bin/jar.exe" tf "$Output/unsigned.apk"
@@ -45,13 +52,12 @@ Invoke-Checked "$tools/zipalign.exe" @('-f','4',"$Output/unsigned.apk","$Output/
 $signing = Join-Path $project 'dependencies/android-signing'
 New-Item -ItemType Directory $signing -Force | Out-Null
 $key = Join-Path $signing 'runic-preview.jks'
-if (-not (Test-Path -LiteralPath $key)) {
-  # Preview identity only. Production distribution needs the owner's separate long-lived signing key.
-  Invoke-Checked "$jdk/bin/keytool.exe" @('-genkeypair','-keystore',$key,'-alias','runic-preview','-storepass','android','-keypass','android','-keyalg','RSA','-keysize','3072','-validity','3650','-dname','CN=Runic Preview')
-}
-$apk = Join-Path $Output 'Runic-1.0.22.1-android-preview.apk'
+if (-not (Test-Path -LiteralPath $key)) { throw 'The existing Runic preview signing key is required. Never generate a replacement key for an update.' }
+$apk = Join-Path $Output "Runic-$($version.release)-android-preview.apk"
 Invoke-Checked "$jdk/bin/java.exe" @("-Djava.io.tmpdir=$env:TEMP",'-jar',"$tools/lib/apksigner.jar",'sign','--ks',$key,'--ks-key-alias','runic-preview','--ks-pass','pass:android','--key-pass','pass:android','--v4-signing-enabled','false','--out',$apk,"$Output/aligned.apk")
-Invoke-Checked "$jdk/bin/java.exe" @("-Djava.io.tmpdir=$env:TEMP",'-jar',"$tools/lib/apksigner.jar",'verify','--verbose','--print-certs',$apk)
+$verified = & "$jdk/bin/java.exe" "-Djava.io.tmpdir=$env:TEMP" -jar "$tools/lib/apksigner.jar" verify --verbose --print-certs $apk
+if ($LASTEXITCODE -or ($verified -join "`n") -notmatch 'Signer #1 certificate SHA-256 digest: 105618c3d158409329bbc35b0eeae47dd48e93464e0c1615f83edbc434d01957') { throw 'APK signature differs from the installed Runic preview identity.' }
+$verified | Write-Output
 Invoke-Checked "$tools/aapt2.exe" @('dump','badging',$apk)
 "$((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($apk))" | Set-Content "$Output/SHA256SUMS.txt" -Encoding utf8NoBOM
 Write-Output "Android preview: $apk"

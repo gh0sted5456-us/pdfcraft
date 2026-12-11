@@ -50,8 +50,8 @@ icon and source notices travel inside the APK assets. Test-only Java classes are
 included in the app.
 
 This APK is explicitly a **preview**, signed with a project-owned preview key and
-debuggable for emulator checks. The key stays in `dependencies/android-signing/`,
-outside source control and public artifacts. Do not use it as the production signing
+non-debuggable by default. Use `-Debuggable` only for isolated emulator checks. The key stays in `dependencies/android-signing/`,
+outside source control and public artifacts. Compatible updates require this same key; the builder refuses to generate a replacement and verifies its public certificate fingerprint. Do not use it as the production signing
 identity. Production distribution needs the owner's long-lived signing arrangement,
 current target-SDK/store checks and physical-device verification. No phone installation
 or Play Store publication is performed by this change. Android System WebView must
@@ -63,3 +63,16 @@ destination-picker save, local-file-picker reopen and blocked external scripts.
 Screenshots include accessibility inspections. Physical phones/tablets, keyboard/form
 entry, TalkBack, pen hardware, large PDFs, ordinary editing recovery and OEM file
 providers still need device testing.
+
+## GitHub downloads and updates
+
+The Runic release workflow builds `Runic-<workspace-version>-android-preview.apk`
+from the same source and shared WASM bundle as the Windows release. The APK is included
+in release asset verification and SHA256SUMS.txt. CI requires the encrypted repository
+secret `RUNIC_ANDROID_PREVIEW_KEYSTORE_B64`, containing the existing preview keystore.
+The release job supplies it only to the APK build step; build outputs never include the key.
+
+Install the newer APK over the existing app to preserve app data. Android still asks
+for installation approval. This release does not add background download or silent
+installation. Workspace major/minor/patch versions produce monotonically increasing
+Android version codes, including the transition from the original 1.0.22 preview.
