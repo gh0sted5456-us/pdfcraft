@@ -35,6 +35,7 @@ function tap(element) {
     const state = () => page.evaluate('window.pdfcraft.docInspect()');
     await until(() => page.evaluate('typeof window.pdfcraft?.execute === "function" && document.querySelector("#open").disabled===false'), 'mobile startup');
     assert.equal((await state()).document_only,true);
+    assert.equal((await state()).quick_tool,'hand','Android starts in Read so native swipes scroll');
     await page.call('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:2,mobile:true});
     await pause(1000);
     fs.writeFileSync(path.join(output,'home-accessibility.json'),JSON.stringify(await page.call('Accessibility.getFullAXTree'),null,2));

@@ -2675,6 +2675,19 @@ fn plan_renders(ui: &egui::Ui, view: &mut DocView, info: &DocInfo, renders: Page
     for key in drop {
         view.tiles.remove(&key);
     }
+    // Mobile renders inline: show a CSS-pixel preview during motion, then restore device-pixel detail.
+    if view.mobile_layout && (pan_held || sharp_held) {
+        wanted.retain_mut(|(page, wanted_scale, wanted_tag, tile)| {
+            if view.pages.contains_key(page) || view.tiles.keys().any(|(p, _, _, _)| p == page) {
+                return false;
+            }
+            *wanted_scale = wanted_scale.min(view.zoom * PT);
+            *wanted_tag = scale_tag(*wanted_scale);
+            *tile = None;
+            true
+        });
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(380));
+    }
     let mut queue: Vec<RenderRequest> = wanted
         .iter()
         .map(|&(page, wanted_scale, wanted_tag, tile)| RenderRequest {
